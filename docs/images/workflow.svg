@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="372" viewBox="0 0 640 372" role="img">
+<title>CCD Curfew recommended first-run workflow</title>
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#a6abbd"/></marker>
+</defs>
+<style>text{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"DejaVu Sans Mono","Liberation Mono",monospace;font-size:14px}</style>
+<rect width="640" height="372" rx="8" fill="#1d1f2b"/>
+<g fill="#262938" stroke="#5f87d7" stroke-width="2">
+<rect x="70" y="20" width="550" height="44" rx="6"/>
+<rect x="70" y="92" width="550" height="44" rx="6"/>
+<rect x="70" y="164" width="550" height="44" rx="6"/>
+<rect x="70" y="236" width="550" height="44" rx="6"/>
+<rect x="70" y="308" width="550" height="44" rx="6" stroke="#ff5f5f"/>
+</g>
+<g fill="#ffaf00">
+<circle cx="38" cy="42" r="14"/>
+<circle cx="38" cy="114" r="14"/>
+<circle cx="38" cy="186" r="14"/>
+<circle cx="38" cy="258" r="14"/>
+<circle cx="38" cy="330" r="14"/>
+</g>
+<g fill="#1d1f2b" font-weight="bold" text-anchor="middle">
+<text x="38" y="47">1</text>
+<text x="38" y="119">2</text>
+<text x="38" y="191">3</text>
+<text x="38" y="263">4</text>
+<text x="38" y="335">5</text>
+</g>
+<g fill="#d6d9e0">
+<text x="90" y="47">auto_cleanup.enabled: false</text>
+<text x="90" y="119">ccd-curfew scan</text>
+<text x="90" y="191">systemctl --user enable --now ccd-curfew.service</text>
+<text x="90" y="263">ccd-curfew monitor</text>
+<text x="90" y="335">[s]  Automatic SIGTERM: enabled</text>
+</g>
+<g stroke="#a6abbd" stroke-width="1.6" marker-end="url(#arrow)">
+<path d="M345 64V90"/>
+<path d="M345 136V162"/>
+<path d="M345 208V234"/>
+<path d="M345 280V306"/>
+</g>
+</svg>

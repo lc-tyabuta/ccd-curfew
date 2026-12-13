@@ -1,0 +1,5 @@
+ccd-curfew-linux-amd64.tar.gz
+ccd-curfew-linux-arm64.tar.gz
+ccd-curfew-linux-amd64.deb
+ccd-curfew-linux-arm64.deb
+checksums.txt

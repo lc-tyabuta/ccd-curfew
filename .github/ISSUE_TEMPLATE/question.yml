@@ -1,0 +1,36 @@
+name: Usage question
+description: Ask how to install, configure, or operate CCD Curfew.
+labels:
+  - needs-triage
+  - question
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please check the README and the installation guide first. Do not report
+        a suspected vulnerability here; use private vulnerability reporting as
+        described in the
+        [security policy](https://github.com/lc-tyabuta/ccd-curfew/security/policy).
+
+        Do not paste secrets, tokens, private keys, conversation content,
+        environment dumps, or full command lines.
+  - type: textarea
+    id: question
+    attributes:
+      label: Question
+    validations:
+      required: true
+  - type: textarea
+    id: tried
+    attributes:
+      label: What you tried
+      description: Commands, configuration, or documentation you have already used.
+    validations:
+      required: false
+  - type: input
+    id: version
+    attributes:
+      label: CCD Curfew version
+      placeholder: v0.1.0
+    validations:
+      required: false

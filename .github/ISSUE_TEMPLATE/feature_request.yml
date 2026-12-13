@@ -1,0 +1,42 @@
+name: Feature request
+description: Propose a focused improvement to CCD Curfew.
+labels:
+  - needs-triage
+  - enhancement
+body:
+  - type: markdown
+    attributes:
+      value: |
+        CCD Curfew is maintained by an individual maintainer. Requests are
+        reviewed when possible; a request is not a commitment to implement it,
+        and no timeline is promised.
+
+        Do not paste secrets, tokens, private keys, conversation content,
+        environment dumps, or full command lines.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What are you trying to do, and what prevents it today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed change
+      description: The behavior you would like. Code in an Issue is treated as a proposal.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+    validations:
+      required: false
+  - type: input
+    id: version
+    attributes:
+      label: CCD Curfew version
+      placeholder: v0.1.0
+    validations:
+      required: false

@@ -1,0 +1,23 @@
+{
+  "monitor": {
+    "interval_seconds": 5
+  },
+  "logging": {
+    "level": "info"
+  },
+  "rules": {
+    "claude_desktop_ssh": {
+      "idle_threshold_hours": 30,
+      "auto_cleanup": {
+        "enabled": true,
+        "require_swap": false,
+        "confirmation_seconds": 30,
+        "max_batch_size": 8,
+        "max_signals_per_hour": 32
+      }
+    }
+  },
+  "cleanup": {
+    "term_grace_seconds": 10
+  }
+}

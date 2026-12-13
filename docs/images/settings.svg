@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1032" height="350" viewBox="0 0 1031.6 350.0" role="img">
+<title>ccd-curfew monitor</title>
+<style>text{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"DejaVu Sans Mono","Liberation Mono",monospace;font-size:14px;white-space:pre}</style>
+<rect x="0.0" width="1031.6" height="350.0" rx="8" fill="#1d1f2b"/>
+<path d="M0.0 8a8 8 0 0 1 8-8h1015.6a8 8 0 0 1 8 8v22.0h-1031.6z" fill="#2a2d3c"/>
+<circle cx="18.0" cy="15" r="6" fill="#ff5f57"/>
+<circle cx="38.0" cy="15" r="6" fill="#febc2e"/>
+<circle cx="58.0" cy="15" r="6" fill="#28c840"/>
+<text x="515.8" y="20.0" fill="#a6abbd" text-anchor="middle">ccd-curfew monitor</text>
+<rect x="259.6" y="136.0" width="16.8" height="18.0" fill="#d6d9e0"/>
+<line x1="24.4" y1="55.0" x2="1007.2" y2="55.0" stroke="#5f87d7" stroke-width="1.4"/>
+<line x1="24.4" y1="325.0" x2="1007.2" y2="325.0" stroke="#5f87d7" stroke-width="1.4"/>
+<line x1="20.2" y1="64.0" x2="20.2" y2="316.0" stroke="#5f87d7" stroke-width="1.4"/>
+<line x1="1011.4" y1="64.0" x2="1011.4" y2="316.0" stroke="#5f87d7" stroke-width="1.4"/>
+<path d="M24.4 55.0Q20.2 55.0 20.2 64.0" stroke="#5f87d7" fill="none" stroke-width="1.4"/>
+<path d="M1007.2 55.0Q1011.4 55.0 1011.4 64.0" stroke="#5f87d7" fill="none" stroke-width="1.4"/>
+<path d="M24.4 325.0Q20.2 325.0 20.2 316.0" stroke="#5f87d7" fill="none" stroke-width="1.4"/>
+<path d="M1007.2 325.0Q1011.4 325.0 1011.4 316.0" stroke="#5f87d7" fill="none" stroke-width="1.4"/>
+<text x="32.8" y="77.5" fill="#7d56f4" textLength="168.0" lengthAdjust="spacingAndGlyphs" font-weight="bold">CCD Curfew  Settings</text>
+<text x="32.8" y="95.5" fill="#d6d9e0" textLength="512.4" lengthAdjust="spacingAndGlyphs">Configuration file: /home/user/.config/ccd-curfew/config.json</text>
+<text x="32.8" y="131.5" fill="#d6d9e0" textLength="75.6" lengthAdjust="spacingAndGlyphs">Detection</text>
+<text x="49.6" y="149.5" fill="#d6d9e0" textLength="201.6" lengthAdjust="spacingAndGlyphs">Idle judgment threshold:</text>
+<text x="259.6" y="149.5" fill="#1d1f2b" textLength="16.8" lengthAdjust="spacingAndGlyphs">30</text>
+<text x="276.4" y="149.5" fill="#d6d9e0" textLength="176.4" lengthAdjust="spacingAndGlyphs"> hours (range: 1–100)</text>
+<text x="32.8" y="185.5" fill="#d6d9e0" textLength="142.8" lengthAdjust="spacingAndGlyphs">Automatic cleanup</text>
+<text x="100.0" y="203.5" fill="#d6d9e0" textLength="218.4" lengthAdjust="spacingAndGlyphs">Automatic SIGTERM: enabled</text>
+<text x="66.4" y="221.5" fill="#d6d9e0" textLength="260.4" lengthAdjust="spacingAndGlyphs">Require positive Swap: disabled</text>
+<text x="83.2" y="239.5" fill="#d6d9e0" textLength="386.4" lengthAdjust="spacingAndGlyphs">Confirmation period: 30 seconds (range: 5–600)</text>
+<text x="49.6" y="275.5" fill="#d6d9e0" textLength="117.6" lengthAdjust="spacingAndGlyphs">Apply and save</text>
+<text x="32.8" y="311.5" fill="#d6d9e0" textLength="596.4" lengthAdjust="spacingAndGlyphs">[Tab/↑/↓] move  [Space] edit/toggle  [Enter on Apply] save  [Esc] close</text>
+</svg>

@@ -1,0 +1,69 @@
+name: Bug report
+description: Report a reproducible problem with a public CCD Curfew release.
+labels:
+  - needs-triage
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for the report. Do not report a suspected vulnerability here;
+        use private vulnerability reporting as described in the
+        [security policy](https://github.com/lc-tyabuta/ccd-curfew/security/policy).
+
+        Do not paste secrets, tokens, private keys, conversation content,
+        environment dumps, or full command lines. Do not reproduce a problem by
+        signaling unrelated live processes.
+  - type: input
+    id: version
+    attributes:
+      label: CCD Curfew version
+      description: The public release you are running.
+      placeholder: v0.1.0
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Linux distribution, version, and architecture.
+      placeholder: Ubuntu 24.04, amd64
+    validations:
+      required: true
+  - type: dropdown
+    id: installation
+    attributes:
+      label: Installation method
+      options:
+        - Debian package
+        - Release archive
+        - Built from source
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Safe, minimal steps that reproduce the problem.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: Observed behavior
+      description: Include relevant output with secrets and personal data removed.
+    validations:
+      required: true
+  - type: checkboxes
+    id: confirmation
+    attributes:
+      label: Before submitting
+      options:
+        - label: I removed secrets, conversation content, environment dumps, and full command lines from this report.
+          required: true

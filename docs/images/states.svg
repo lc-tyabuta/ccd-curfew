@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="930" height="260" viewBox="0 0 930 260" role="img">
+<title>CCD Curfew status transitions</title>
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#a6abbd"/></marker>
+</defs>
+<style>text{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"DejaVu Sans Mono","Liberation Mono",monospace;font-size:14px}</style>
+<rect width="930" height="260" rx="8" fill="#1d1f2b"/>
+<g fill="#262938" stroke-width="2">
+<rect x="20" y="70" width="130" height="40" rx="6" stroke="#5fd787"/>
+<rect x="195" y="70" width="130" height="40" rx="6" stroke="#ffaf00"/>
+<rect x="370" y="70" width="130" height="40" rx="6" stroke="#5fd7ff"/>
+<rect x="600" y="70" width="130" height="40" rx="6" stroke="#5fd7ff"/>
+<rect x="780" y="20" width="130" height="40" rx="6" stroke="#ff5f5f"/>
+<rect x="780" y="70" width="130" height="40" rx="6" stroke="#ff5f5f"/>
+<rect x="780" y="120" width="130" height="40" rx="6" stroke="#ff5f5f"/>
+<rect x="215" y="200" width="130" height="40" rx="6" stroke="#5fd7ff" stroke-dasharray="5 4"/>
+<rect x="370" y="200" width="130" height="40" rx="6" stroke="#5fd7ff" stroke-dasharray="5 4"/>
+<rect x="525" y="200" width="130" height="40" rx="6" stroke="#5fd7ff" stroke-dasharray="5 4"/>
+</g>
+<g text-anchor="middle">
+<text x="85" y="95" fill="#5fd787">Below thresh</text>
+<text x="260" y="95" fill="#ffaf00">Candidate</text>
+<text x="435" y="95" fill="#5fd7ff">Confirming</text>
+<text x="665" y="95" fill="#5fd7ff">Awaiting exit</text>
+<text x="845" y="45" fill="#ff5f5f" font-weight="bold">Cleared</text>
+<text x="845" y="95" fill="#ff5f5f" font-weight="bold">Survived</text>
+<text x="845" y="145" fill="#ff5f5f" font-weight="bold">Attention</text>
+<text x="280" y="225" fill="#5fd7ff">Paused</text>
+<text x="435" y="225" fill="#5fd7ff">Rate limited</text>
+<text x="590" y="225" fill="#5fd7ff">Retry wait</text>
+<text x="550" y="80" fill="#a6abbd" font-size="12">SIGTERM</text>
+</g>
+<g stroke="#a6abbd" stroke-width="1.6" fill="none" marker-end="url(#arrow)">
+<path d="M150 82H193"/>
+<path d="M195 98H152"/>
+<path d="M325 90H368"/>
+<path d="M500 90H598"/>
+<path d="M730 90L755 90L755 40L778 40"/>
+<path d="M755 90H778"/>
+<path d="M755 90L755 140L778 140"/>
+</g>
+<g stroke="#5fd7ff" stroke-width="1.4" stroke-dasharray="4 4" fill="none">
+<path d="M435 110V198"/>
+<path d="M435 160H280V198"/>
+<path d="M435 160H590V198"/>
+</g>
+</svg>
