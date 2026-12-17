@@ -44,6 +44,20 @@ const (
 	settingsNumericNone settingsNumericField = iota
 	settingsNumericIdle
 	settingsNumericConfirmation
+	settingsNumericBatch
+	settingsNumericHourly
+)
+
+// Settings screen focus positions, in display order.
+const (
+	settingsFocusIdle = iota
+	settingsFocusEnabled
+	settingsFocusSwap
+	settingsFocusConfirmation
+	settingsFocusBatch
+	settingsFocusHourly
+	settingsFocusApply
+	settingsFocusCount
 )
 
 type settingsNumericEdit struct {
@@ -72,6 +86,8 @@ type daemonMonitorModel struct {
 	draftEnabled        bool
 	draftSwap           bool
 	draftConfirmation   string
+	draftBatch          string
+	draftHourly         string
 	numericEdit         *settingsNumericEdit
 	notice              string
 	refreshNotice       string
@@ -165,21 +181,22 @@ func (m *daemonMonitorModel) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 					m.closeSettings()
 				}
 			case "tab", "down":
-				m.settingsFocus = (m.settingsFocus + 1) % 5
+				m.settingsFocus = (m.settingsFocus + 1) % settingsFocusCount
 			case "shift+tab", "up":
-				m.settingsFocus = (m.settingsFocus + 4) % 5
+				m.settingsFocus = (m.settingsFocus + settingsFocusCount - 1) % settingsFocusCount
 			case " ", "space":
-				if m.settingsFocus == 0 {
-					m.startNumericEdit(settingsNumericIdle, m.draftIdle)
-				} else if m.settingsFocus == 1 {
+				switch m.settingsFocus {
+				case settingsFocusEnabled:
 					m.draftEnabled = !m.draftEnabled
-				} else if m.settingsFocus == 2 {
+				case settingsFocusSwap:
 					m.draftSwap = !m.draftSwap
-				} else if m.settingsFocus == 3 {
-					m.startNumericEdit(settingsNumericConfirmation, m.draftConfirmation)
+				default:
+					if field := settingsNumericAtFocus(m.settingsFocus); field != settingsNumericNone {
+						m.startNumericEdit(field, *m.numericDraft(field))
+					}
 				}
 			case "enter":
-				if m.settingsFocus == 4 {
+				if m.settingsFocus == settingsFocusApply {
 					return m, m.saveSettings()
 				}
 			}
@@ -195,10 +212,12 @@ func (m *daemonMonitorModel) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 				saved := m.status.Settings.Saved
 				m.settingsBaseline = saved
 				m.settingsRevision = m.status.Settings.Revision
-				m.draftIdle = strconv.Itoa(saved.IdleThresholdHours)
+				m.draftIdle = strconv.Itoa(saved.IdleThresholdMinutes)
 				m.draftEnabled = saved.Enabled
 				m.draftSwap = saved.RequireSwap
 				m.draftConfirmation = strconv.Itoa(saved.ConfirmationSeconds)
+				m.draftBatch = strconv.Itoa(saved.MaxBatchSize)
+				m.draftHourly = strconv.Itoa(saved.MaxSignalsPerHour)
 				m.settingsFocus, m.settings, m.numericEdit, m.notice = 0, true, nil, ""
 				m.confirmSettingsExit, m.settingsExitFocus = false, 0
 			}
@@ -249,11 +268,18 @@ func (m *daemonMonitorModel) saveSettings() tea.Cmd {
 	}
 }
 
-func newSettingsNumericInput(value string) textinput.Model {
+// numericSettingDigits is the number of digits of the field's maximum, so
+// every in-range value fits and no longer text can be typed.
+func numericSettingDigits(field settingsNumericField) int {
+	_, maximum := numericSettingBounds(field)
+	return len(strconv.Itoa(maximum))
+}
+
+func newSettingsNumericInput(value string, digits int) textinput.Model {
 	input := textinput.New()
 	input.Prompt = ""
-	input.CharLimit = 3
-	input.SetWidth(4)
+	input.CharLimit = digits
+	input.SetWidth(digits + 1)
 	input.Validate = validateNumericText
 	input.SetValue(value)
 	input.CursorEnd()
@@ -292,7 +318,7 @@ func validateNumericText(value string) error {
 
 func (m *daemonMonitorModel) startNumericEdit(field settingsNumericField, value string) {
 	m.numericEdit = &settingsNumericEdit{
-		field: field, before: value, input: newSettingsNumericInput(value), selected: true,
+		field: field, before: value, input: newSettingsNumericInput(value, numericSettingDigits(field)), selected: true,
 	}
 	m.notice = ""
 }
@@ -360,10 +386,8 @@ func (m *daemonMonitorModel) cancelNumericEdit() {
 	if edit == nil {
 		return
 	}
-	if edit.field == settingsNumericIdle {
-		m.draftIdle = edit.before
-	} else if edit.field == settingsNumericConfirmation {
-		m.draftConfirmation = edit.before
+	if draft := m.numericDraft(edit.field); draft != nil {
+		*draft = edit.before
 	}
 	edit.input.Blur()
 	m.numericEdit = nil
@@ -380,11 +404,8 @@ func (m *daemonMonitorModel) commitNumericEdit() {
 		m.notice = err.Error()
 		return
 	}
-	canonical := strconv.Itoa(value)
-	if edit.field == settingsNumericIdle {
-		m.draftIdle = canonical
-	} else {
-		m.draftConfirmation = canonical
+	if draft := m.numericDraft(edit.field); draft != nil {
+		*draft = strconv.Itoa(value)
 	}
 	edit.input.Blur()
 	m.numericEdit = nil
@@ -406,19 +427,59 @@ func parseNumericSetting(field settingsNumericField, value string) (int, error) 
 	return parsed, nil
 }
 
-func numericSettingBounds(field settingsNumericField) (int, int) {
-	if field == settingsNumericConfirmation {
-		return config.MinConfirmationSeconds, config.MaxConfirmationSeconds
+// settingsNumericAtFocus maps a focus position to its numeric field, or
+// settingsNumericNone for a toggle or the Apply action.
+func settingsNumericAtFocus(focus int) settingsNumericField {
+	switch focus {
+	case settingsFocusIdle:
+		return settingsNumericIdle
+	case settingsFocusConfirmation:
+		return settingsNumericConfirmation
+	case settingsFocusBatch:
+		return settingsNumericBatch
+	case settingsFocusHourly:
+		return settingsNumericHourly
 	}
-	return config.MinIdleThresholdHours, config.MaxIdleThresholdHours
+	return settingsNumericNone
+}
+
+func (m *daemonMonitorModel) numericDraft(field settingsNumericField) *string {
+	switch field {
+	case settingsNumericIdle:
+		return &m.draftIdle
+	case settingsNumericConfirmation:
+		return &m.draftConfirmation
+	case settingsNumericBatch:
+		return &m.draftBatch
+	case settingsNumericHourly:
+		return &m.draftHourly
+	}
+	return nil
+}
+
+func numericSettingBounds(field settingsNumericField) (int, int) {
+	switch field {
+	case settingsNumericConfirmation:
+		return config.MinConfirmationSeconds, config.MaxConfirmationSeconds
+	case settingsNumericBatch:
+		return config.MinBatchSizeLimit, config.MaxBatchSizeLimit
+	case settingsNumericHourly:
+		return config.MinSignalsPerHourLimit, config.MaxSignalsPerHourLimit
+	}
+	return config.MinIdleThresholdMinutes, config.MaxIdleThresholdMinutes
 }
 
 func numericSettingError(field settingsNumericField) error {
 	minimum, maximum := numericSettingBounds(field)
-	if field == settingsNumericConfirmation {
-		return fmt.Errorf("Confirmation period must be a whole number between %d and %d.", minimum, maximum)
+	switch field {
+	case settingsNumericConfirmation:
+		return fmt.Errorf("confirmation_seconds must be a whole number between %d and %d.", minimum, maximum)
+	case settingsNumericBatch:
+		return fmt.Errorf("max_batch_size must be a whole number between %d and %d.", minimum, maximum)
+	case settingsNumericHourly:
+		return fmt.Errorf("max_signals_per_hour must be a whole number between %d and %d.", minimum, maximum)
 	}
-	return fmt.Errorf("Idle judgment threshold must be a whole number between %d and %d.", minimum, maximum)
+	return fmt.Errorf("idle_threshold_minutes must be a whole number between %d and %d.", minimum, maximum)
 }
 
 func (m *daemonMonitorModel) settingsUpdate() (daemon.SettingsValues, error) {
@@ -430,17 +491,29 @@ func (m *daemonMonitorModel) settingsUpdate() (daemon.SettingsValues, error) {
 	if err != nil {
 		return daemon.SettingsValues{}, err
 	}
+	batch, err := parseNumericSetting(settingsNumericBatch, m.draftBatch)
+	if err != nil {
+		return daemon.SettingsValues{}, err
+	}
+	hourly, err := parseNumericSetting(settingsNumericHourly, m.draftHourly)
+	if err != nil {
+		return daemon.SettingsValues{}, err
+	}
 	check := config.Default()
-	check.Rules.ClaudeDesktopSSH.IdleThresholdHours = idle
+	check.Rules.ClaudeDesktopSSH.IdleThresholdMinutes = idle
 	check.Rules.ClaudeDesktopSSH.AutoCleanup.ConfirmationSeconds = confirmation
+	check.Rules.ClaudeDesktopSSH.AutoCleanup.MaxBatchSize = batch
+	check.Rules.ClaudeDesktopSSH.AutoCleanup.MaxSignalsPerHour = hourly
 	if err := check.Validate(); err != nil {
 		return daemon.SettingsValues{}, err
 	}
 	return daemon.SettingsValues{
-		IdleThresholdHours:  idle,
-		Enabled:             m.draftEnabled,
-		RequireSwap:         m.draftSwap,
-		ConfirmationSeconds: confirmation,
+		IdleThresholdMinutes: idle,
+		Enabled:              m.draftEnabled,
+		RequireSwap:          m.draftSwap,
+		ConfirmationSeconds:  confirmation,
+		MaxBatchSize:         batch,
+		MaxSignalsPerHour:    hourly,
 	}, nil
 }
 
@@ -467,13 +540,15 @@ func (m *daemonMonitorModel) View() tea.View {
 		}
 		view := tea.NewView(render.StyledSettings(render.SettingsForm{
 			ConfigPath:              settings.ConfigPath,
-			SavedIdleHours:          settings.Saved.IdleThresholdHours,
-			EffectiveIdleHours:      settings.Effective.IdleThresholdHours,
+			SavedIdleMinutes:        settings.Saved.IdleThresholdMinutes,
+			EffectiveIdleMinutes:    settings.Effective.IdleThresholdMinutes,
 			IdleThresholdOverridden: settings.IdleThresholdOverridden,
 			IdleDraft:               m.draftIdle,
 			EnabledDraft:            m.draftEnabled,
 			RequireSwapDraft:        m.draftSwap,
 			ConfirmationDraft:       m.draftConfirmation,
+			BatchDraft:              m.draftBatch,
+			HourlyDraft:             m.draftHourly,
 			Focus:                   m.settingsFocus,
 			Editing:                 editing,
 			EditValue:               editValue,
@@ -482,7 +557,7 @@ func (m *daemonMonitorModel) View() tea.View {
 			ConfirmExit:             m.confirmSettingsExit,
 			ConfirmExitFocus:        m.settingsExitFocus,
 			Notice:                  m.notice,
-		}, m.width))
+		}, m.width, m.height))
 		view.AltScreen = true
 		return view
 	}
@@ -675,7 +750,7 @@ func (a *App) runDaemonTUI(ctx context.Context, interval time.Duration, interval
 		return 2
 	}
 	if model.err != nil {
-		fmt.Fprintf(a.Stderr, "%s. Start it with: systemctl --user enable --now ccd-curfew.service\n", render.SanitizeTerminalText(model.err.Error()))
+		fmt.Fprintln(a.Stderr, daemonFailureMessage(model.err))
 		return 2
 	}
 	return 0

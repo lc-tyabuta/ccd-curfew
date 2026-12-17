@@ -13,7 +13,7 @@ examples, not output from a real system.
 
 ## Recommended workflow
 
-![Recommended workflow: set auto_cleanup.enabled to false, run ccd-curfew scan, enable the service, watch ccd-curfew monitor, then enable Automatic SIGTERM from the settings screen](images/workflow.svg)
+![Recommended workflow: set auto_cleanup.enabled to false, run ccd-curfew scan, enable the service, watch ccd-curfew monitor, then set enabled to true on the settings screen](images/workflow.svg)
 
 1. Before enabling the service, set `rules.claude_desktop_ssh.auto_cleanup.enabled`
    to `false` in `~/.config/ccd-curfew/config.json`. Automatic cleanup is enabled
@@ -25,7 +25,7 @@ examples, not output from a real system.
    `systemctl --user enable --now ccd-curfew.service`.
 4. Watch `ccd-curfew monitor` for a while.
 5. When the monitor-only results match your expectations, open the settings
-   screen with `s` and set `Automatic SIGTERM` to `enabled`.
+   screen with `s` and set `enabled` to `true`.
 
 ## First check: `ccd-curfew scan`
 
@@ -37,10 +37,10 @@ ccd-curfew scan
 ```
 
 ```text
-CCD Curfew v0.1.0  Auto SIGTERM: OFF  2026-10-12 14:30:00
+CCD Curfew v0.2.0  Auto SIGTERM: OFF  2026-10-12 14:30:00
 
   processes=6  RSS=3.25 GiB  PSS=2.28 GiB  PrivateDirty=1.95 GiB  Swap=410.0 MiB
-  - Idle judgment threshold (30 hours)
+  - idle_threshold_minutes: 1800 (1 day 6 hours)
   - ccd-cli Version distribution: 2.1.42 × 6
   - Parent PIDs: 1840
   - Launch mode: Claude Desktop 5/6, direct terminal 1/6, unknown 0/6
@@ -58,7 +58,7 @@ Unlike the resident monitor, `scan` also collects PSS and Private Dirty, which
 show memory that is not shared with other processes. Use `scan --json` for
 machine-readable output; its `status` field holds the same names as the
 `STATUS` column. `scan` exits with status `1` when a session has been idle for
-at least the idle judgment threshold or something else needs attention, and
+at least `idle_threshold_minutes` or something else needs attention, and
 with `0` when nothing does.
 
 The title line shows the `Auto SIGTERM` setting: `ON` or `OFF`. In this example,
@@ -83,7 +83,7 @@ ccd-curfew monitor
 |---|---|---|
 | 1 | Title | The version of the running service and the time of the latest scan. |
 | 2 | Auto SIGTERM | The automatic `SIGTERM` setting, `ON` or `OFF`. `(Paused)` follows it while delivery is paused. |
-| 3 | Summary | The number of matching processes and their total RSS and Swap, followed by the idle judgment threshold, the `ccd-cli` versions, the parent PIDs, and how the processes were launched. |
+| 3 | Summary | The number of matching processes and their total RSS and Swap, followed by `idle_threshold_minutes`, the `ccd-cli` versions, the parent PIDs, and how the processes were launched. |
 | 4 | Stats | Statistics of the memory freed by automatic cleanup (see below). |
 | 5 | Process table | One row per Claude Desktop SSH worker. Here the `TTY attached` process was started from a terminal, so automatic cleanup will not act on it. |
 | 6 | Key help | The current view and the available keys. |
@@ -136,7 +136,7 @@ The view grouped by project shows each project directory with its own totals:
 ![Status transitions: Below thresh and Candidate change with session idle time; Candidate leads to Confirming, then SIGTERM and Awaiting exit, which ends as Cleared, Survived, or Attention; Paused, Rate limited, and Retry wait hold Confirming](images/states.svg)
 
 A process starts as `Below thresh` while its Claude session is active or has
-been idle for less than the idle judgment threshold. Once the session has been
+been idle for less than `idle_threshold_minutes`. Once the session has been
 idle for at least the threshold, the process becomes `Candidate`, or one of
 `TTY attached`, `Unverifiable`, and `Not swapped`, which name what keeps it
 from automatic cleanup. `Session error` means CCD Curfew has no usable session
@@ -146,12 +146,12 @@ setting. When automatic cleanup is enabled, a `Candidate` process moves through
 
 | Status | Meaning | What to do |
 |---|---|---|
-| `Below thresh` | The session is busy, waiting for input, or has been idle for less than the idle judgment threshold. | Nothing. |
+| `Below thresh` | The session is busy, waiting for input, or has been idle for less than `idle_threshold_minutes`. | Nothing. |
 | `Session error` | No usable session information: the session file is missing or unreadable, its contents are invalid or do not match the process, or its idle time is implausible. | Nothing, unless it persists. Automatic cleanup does not act on the process. |
-| `Candidate` | The session has been idle for at least the idle judgment threshold, and the process meets every automatic `SIGTERM` condition. | Nothing. With `Auto SIGTERM: ON`, automatic cleanup acts on it. |
-| `TTY attached` | The session has been idle for at least the idle judgment threshold, but the process has a controlling terminal. Automatic cleanup does not act on it. | Close the session yourself if you no longer need it. |
-| `Unverifiable` | The session has been idle for at least the idle judgment threshold, but CCD Curfew cannot verify that Claude Desktop started the process: it has no controlling terminal, and its standard input and output are not both pipes or cannot be read. Automatic cleanup does not act on it. | Close the session yourself if you no longer need it. |
-| `Not swapped` | The session has been idle for at least the idle judgment threshold, but `Require positive Swap` is enabled and the process has no swapped-out memory, or its Swap is unavailable. Automatic cleanup does not act on it. | Nothing. Close the session in Claude Desktop if you no longer need it. |
+| `Candidate` | The session has been idle for at least `idle_threshold_minutes`, and the process meets every automatic `SIGTERM` condition. | Nothing. With `Auto SIGTERM: ON`, automatic cleanup acts on it. |
+| `TTY attached` | The session has been idle for at least `idle_threshold_minutes`, but the process has a controlling terminal. Automatic cleanup does not act on it. | Close the session yourself if you no longer need it. |
+| `Unverifiable` | The session has been idle for at least `idle_threshold_minutes`, but CCD Curfew cannot verify that Claude Desktop started the process: it has no controlling terminal, and its standard input and output are not both pipes or cannot be read. Automatic cleanup does not act on it. | Close the session yourself if you no longer need it. |
+| `Not swapped` | The session has been idle for at least `idle_threshold_minutes`, but `require_swap` is `true` and the process has no swapped-out memory, or its Swap is unavailable. Automatic cleanup does not act on it. | Nothing. Close the session in Claude Desktop if you no longer need it. |
 | `Confirming` | The process is eligible, and CCD Curfew is checking that it stays eligible for the whole confirmation period. | Nothing. Using the session again cancels the confirmation. |
 | `Paused` | Automatic `SIGTERM` is paused. | Run `ccd-curfew resume` when you want delivery to continue. |
 | `Rate limited` | The hourly signal limit has been reached. Delivery waits for the limit. | Nothing. |
@@ -164,22 +164,34 @@ setting. When automatic cleanup is enabled, a `Candidate` process moves through
 ## Settings screen
 
 Press `s` in the monitor to open the settings screen. The service applies and
-saves the changes while it keeps running.
+saves the changes while it keeps running. Each setting is shown by its key in
+the configuration file, under the section that contains it, and the screen
+describes the key that is selected.
 
-![The settings screen with the idle judgment threshold selected](images/settings.svg)
+![The settings screen with idle_threshold_minutes selected](images/settings.svg)
 
-| Setting | Meaning | Range |
+The keys are under `rules.claude_desktop_ssh` in the configuration file.
+
+| Key | Meaning | Range |
 |---|---|---|
-| `Idle judgment threshold` | How long a session must be idle before its process leaves `Below thresh`. | 1–100 hours |
-| `Automatic SIGTERM` | Whether CCD Curfew sends automatic `SIGTERM` to eligible processes. | `enabled` or `disabled` |
-| `Require positive Swap` | When enabled, only processes that have memory swapped out are eligible. | `enabled` or `disabled` |
-| `Confirmation period` | How long a process must stay eligible before delivery. | 5–600 seconds |
+| `idle_threshold_minutes` | How long a session must be idle before its process leaves `Below thresh`, in minutes. The line below the value shows it in days, hours, and minutes as you type. | 5–43200 (5 minutes to 30 days) |
+| `auto_cleanup.enabled` | Whether CCD Curfew sends automatic `SIGTERM` to eligible processes. | `true` or `false` |
+| `auto_cleanup.require_swap` | When `true`, only processes that have memory swapped out are eligible. | `true` or `false` |
+| `auto_cleanup.confirmation_seconds` | How long a process must stay eligible before delivery, in seconds. | 5–600 |
+| `auto_cleanup.max_batch_size` | The most processes that receive automatic `SIGTERM` at one time. `0`, the default, means no limit. | 0–64 |
+| `auto_cleanup.max_signals_per_hour` | The most automatic `SIGTERM` signals sent in any hour. `0`, the default, means no limit. When a limit is reached, the waiting processes show `Rate limited`. Signals already sent in the last hour still count after you change it. | 0–1024 |
 
 Move between the fields with `Tab`, `↑`, or `↓`, and press `Space` to toggle a
 value or start editing a number. While editing a number, type digits and press
 `Enter` to accept it or `Esc` to cancel the edit. To save, move to
 `Apply and save` and press `Enter`. `Esc` closes the screen; if you have unsaved
 changes, it asks whether to save or discard them.
+
+The settings screen fills the terminal. A notice, such as an input error,
+appears below `Apply and save` without moving any other line; a notice too long
+for the free lines ends with `…`. On a short terminal, the screen first drops
+blank lines, then the description of the selected key, and then shows only the
+lines around the selected one.
 
 If the service was started with an idle threshold on its command line, the
 screen shows both the saved and the effective threshold. The saved value takes
@@ -192,8 +204,8 @@ effect the next time the service starts without that option.
 `status` prints a short summary of the service:
 
 ```text
-CCD Curfew daemon v0.1.0: running  pid=1532  uid=1000  automation=true  paused=false  ready=true
-Policy: require_swap=false  confirmation=30s  max_batch=8  max_signals_per_hour=32
+CCD Curfew daemon v0.2.0: running  pid=1532  uid=1000  paused=false  ready=true
+Policy: enabled=true  require_swap=false  confirmation_seconds=30  max_batch_size=0 (no limit)  max_signals_per_hour=0 (no limit)
 State: candidates=2  retained=14  clients=1  workers=6  scan=18ms
 ```
 
@@ -237,9 +249,9 @@ When a process survives `SIGTERM`, the monitor shows `Survived` and a notice:
 `ccd-curfew status` reports the same notice and exits with status `1`:
 
 ```text
-CCD Curfew daemon v0.1.0: running  pid=1532  uid=1000  automation=true  paused=false  ready=true
+CCD Curfew daemon v0.2.0: running  pid=1532  uid=1000  paused=false  ready=true
 1 process(es) survived SIGTERM; check the journal: journalctl --user -u ccd-curfew.service
-Policy: require_swap=false  confirmation=30s  max_batch=8  max_signals_per_hour=32
+Policy: enabled=true  require_swap=false  confirmation_seconds=30  max_batch_size=0 (no limit)  max_signals_per_hour=0 (no limit)
 State: candidates=1  retained=14  clients=1  workers=6  scan=18ms
 ```
 

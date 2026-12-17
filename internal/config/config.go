@@ -79,17 +79,39 @@ type LoadResult struct {
 func (r LoadResult) AutomationError() error { return r.automationError }
 
 type ClaudeDesktopSSHConfig struct {
-	IdleThresholdHours int               `json:"idle_threshold_hours"`
-	AutoCleanup        AutoCleanupConfig `json:"auto_cleanup"`
+	IdleThresholdMinutes int               `json:"idle_threshold_minutes"`
+	AutoCleanup          AutoCleanupConfig `json:"auto_cleanup"`
+	// LegacyIdleThreshold reports how the load-only idle_threshold_hours key
+	// was handled. It is never written back.
+	LegacyIdleThreshold LegacyIdleThresholdUse `json:"-"`
 }
+
+// LegacyIdleThresholdUse records the handling of the legacy
+// idle_threshold_hours key for a startup warning.
+type LegacyIdleThresholdUse int
+
+const (
+	LegacyIdleThresholdAbsent LegacyIdleThresholdUse = iota
+	// LegacyIdleThresholdApplied means idle_threshold_minutes was absent and
+	// the legacy hours value was converted to minutes.
+	LegacyIdleThresholdApplied
+	// LegacyIdleThresholdIgnored means idle_threshold_minutes was present, so
+	// the legacy hours value was not used.
+	LegacyIdleThresholdIgnored
+)
 
 // UnmarshalJSON accepts detached_grace_seconds as load-only compatibility for
 // configurations written by the removed manual cleanup workflow. It is ignored
 // and is never written back. The removed residual_judgement_hours key is
 // rejected with an actionable rename error and is never applied.
+//
+// idle_threshold_hours is load-only compatibility for configurations written
+// before the threshold moved to minutes. It is used, as hours, only when
+// idle_threshold_minutes is absent, and it is never written back.
 func (c *ClaudeDesktopSSHConfig) UnmarshalJSON(contents []byte) error {
 	type wire struct {
 		DetachedGraceSeconds   *float64        `json:"detached_grace_seconds"`
+		IdleThresholdMinutes   *int            `json:"idle_threshold_minutes"`
 		IdleThresholdHours     *int            `json:"idle_threshold_hours"`
 		ResidualJudgementHours json.RawMessage `json:"residual_judgement_hours"`
 		AutoCleanup            json.RawMessage `json:"auto_cleanup"`
@@ -101,10 +123,24 @@ func (c *ClaudeDesktopSSHConfig) UnmarshalJSON(contents []byte) error {
 		return err
 	}
 	if value.ResidualJudgementHours != nil {
-		return errors.New("rules.claude_desktop_ssh.residual_judgement_hours was renamed to idle_threshold_hours; rename the key in the configuration file")
+		return errors.New("rules.claude_desktop_ssh.residual_judgement_hours was renamed to idle_threshold_minutes; rename the key and give the value in minutes")
 	}
-	if value.IdleThresholdHours != nil {
-		c.IdleThresholdHours = *value.IdleThresholdHours
+	c.LegacyIdleThreshold = LegacyIdleThresholdAbsent
+	switch {
+	case value.IdleThresholdMinutes != nil:
+		c.IdleThresholdMinutes = *value.IdleThresholdMinutes
+		if value.IdleThresholdHours != nil {
+			c.LegacyIdleThreshold = LegacyIdleThresholdIgnored
+		}
+	case value.IdleThresholdHours != nil:
+		hours := *value.IdleThresholdHours
+		// Bound the hours before multiplying so the conversion cannot
+		// overflow and an out-of-range legacy value names its own key.
+		if hours < MinLegacyIdleThresholdHours || hours > MaxLegacyIdleThresholdHours {
+			return fmt.Errorf("rules.claude_desktop_ssh.idle_threshold_hours must be a whole number between %d and %d; prefer idle_threshold_minutes", MinLegacyIdleThresholdHours, MaxLegacyIdleThresholdHours)
+		}
+		c.IdleThresholdMinutes = hours * 60
+		c.LegacyIdleThreshold = LegacyIdleThresholdApplied
 	}
 	if len(value.AutoCleanup) > 0 {
 		decoder = json.NewDecoder(bytes.NewReader(value.AutoCleanup))
@@ -125,10 +161,19 @@ type AutoCleanupConfig struct {
 }
 
 const (
-	MinIdleThresholdHours  = 1
-	MaxIdleThresholdHours  = 100
-	MinConfirmationSeconds = 5
-	MaxConfirmationSeconds = 600
+	MinIdleThresholdMinutes = 5
+	MaxIdleThresholdMinutes = 30 * 24 * 60
+	// The legacy hours key accepts the whole hours whose minutes fall within
+	// the minute range.
+	MinLegacyIdleThresholdHours = (MinIdleThresholdMinutes + 59) / 60
+	MaxLegacyIdleThresholdHours = MaxIdleThresholdMinutes / 60
+	MinConfirmationSeconds      = 5
+	MaxConfirmationSeconds      = 600
+	// A cleanup limit of zero means no limit.
+	MinBatchSizeLimit      = 0
+	MaxBatchSizeLimit      = 64
+	MinSignalsPerHourLimit = 0
+	MaxSignalsPerHourLimit = 1024
 )
 
 const MinimumMonitorInterval = 10 * time.Millisecond
@@ -173,10 +218,10 @@ func Default() Config {
 		Monitor: MonitorConfig{IntervalSeconds: 5},
 		Logging: LoggingConfig{Level: LogLevelInfo},
 		Rules: RulesConfig{ClaudeDesktopSSH: ClaudeDesktopSSHConfig{
-			IdleThresholdHours: 30,
+			IdleThresholdMinutes: 30 * 60,
 			AutoCleanup: AutoCleanupConfig{
 				Enabled: true, RequireSwap: false, ConfirmationSeconds: 30,
-				MaxBatchSize: 8, MaxSignalsPerHour: 32,
+				MaxBatchSize: 0, MaxSignalsPerHour: 0,
 			},
 		}},
 		Cleanup: CleanupConfig{TermGraceSeconds: 10},
@@ -360,6 +405,8 @@ func save(path string, value Config, expectedRevision string, checkRevision bool
 	// logging.directory is load-only compatibility and is never written back.
 	value.Logging.Directory = ""
 	value.Logging.DeprecatedDirectory = false
+	// idle_threshold_hours is load-only compatibility and is never written back.
+	value.Rules.ClaudeDesktopSSH.LegacyIdleThreshold = LegacyIdleThresholdAbsent
 	contents, err := json.MarshalIndent(value, "", "  ")
 	if err != nil {
 		return "", err
@@ -549,19 +596,19 @@ func (c Config) Validate() error {
 			return err
 		}
 	}
-	hours := c.Rules.ClaudeDesktopSSH.IdleThresholdHours
-	if hours < MinIdleThresholdHours || hours > MaxIdleThresholdHours {
-		return fmt.Errorf("rules.claude_desktop_ssh.idle_threshold_hours must be a whole number between %d and %d", MinIdleThresholdHours, MaxIdleThresholdHours)
+	minutes := c.Rules.ClaudeDesktopSSH.IdleThresholdMinutes
+	if minutes < MinIdleThresholdMinutes || minutes > MaxIdleThresholdMinutes {
+		return fmt.Errorf("rules.claude_desktop_ssh.idle_threshold_minutes must be a whole number between %d and %d", MinIdleThresholdMinutes, MaxIdleThresholdMinutes)
 	}
 	auto := c.Rules.ClaudeDesktopSSH.AutoCleanup
 	if auto.ConfirmationSeconds < MinConfirmationSeconds || auto.ConfirmationSeconds > MaxConfirmationSeconds {
 		return fmt.Errorf("rules.claude_desktop_ssh.auto_cleanup.confirmation_seconds must be a whole number between %d and %d", MinConfirmationSeconds, MaxConfirmationSeconds)
 	}
-	if auto.MaxBatchSize < 1 || auto.MaxBatchSize > 64 {
-		return fmt.Errorf("rules.claude_desktop_ssh.auto_cleanup.max_batch_size must be between 1 and 64")
+	if auto.MaxBatchSize < MinBatchSizeLimit || auto.MaxBatchSize > MaxBatchSizeLimit {
+		return fmt.Errorf("rules.claude_desktop_ssh.auto_cleanup.max_batch_size must be between %d and %d (0 means no limit)", MinBatchSizeLimit, MaxBatchSizeLimit)
 	}
-	if auto.MaxSignalsPerHour < 1 || auto.MaxSignalsPerHour > 1024 {
-		return fmt.Errorf("rules.claude_desktop_ssh.auto_cleanup.max_signals_per_hour must be between 1 and 1024")
+	if auto.MaxSignalsPerHour < MinSignalsPerHourLimit || auto.MaxSignalsPerHour > MaxSignalsPerHourLimit {
+		return fmt.Errorf("rules.claude_desktop_ssh.auto_cleanup.max_signals_per_hour must be between %d and %d (0 means no limit)", MinSignalsPerHourLimit, MaxSignalsPerHourLimit)
 	}
 	if !strings.EqualFold(c.Logging.Level, LogLevelInfo) && !strings.EqualFold(c.Logging.Level, LogLevelVerbose) {
 		return fmt.Errorf("logging.level must be %q or %q", LogLevelInfo, LogLevelVerbose)
@@ -585,4 +632,28 @@ func DurationFromSeconds(name string, seconds float64, minimum time.Duration) (t
 		return 0, fmt.Errorf("%s must be at least %s", name, minimum)
 	}
 	return duration, nil
+}
+
+// FormatIdleThreshold presents a threshold in minutes as days, hours, and
+// minutes, omitting zero parts, for example "1 day 6 hours" for 1800.
+func FormatIdleThreshold(minutes int) string {
+	if minutes <= 0 {
+		return "0 minutes"
+	}
+	parts := make([]string, 0, 3)
+	for _, unit := range []struct {
+		size     int
+		singular string
+		plural   string
+	}{{24 * 60, "day", "days"}, {60, "hour", "hours"}, {1, "minute", "minutes"}} {
+		count := minutes / unit.size
+		minutes %= unit.size
+		switch {
+		case count == 1:
+			parts = append(parts, "1 "+unit.singular)
+		case count > 1:
+			parts = append(parts, fmt.Sprintf("%d %s", count, unit.plural))
+		}
+	}
+	return strings.Join(parts, " ")
 }

@@ -65,9 +65,10 @@ Option scope:
   --proc-root PATH   scan only (default: /proc)
   --interval SECONDS daemon runtime override (minimum 0.01) or monitor refresh (minimum 1)
   --no-clear         monitor only; preserve every refresh
-  --idle-threshold HOURS
+  --idle-threshold DURATION
                      idle threshold override for daemon or scan
-                     (whole hours; examples: 30, 48)
+                     (whole number with unit m, h, or d; 5m to 30d;
+                     examples: 90m, 36h, 2d)
 
 Exit status (status):
   0  healthy          1  attention required
@@ -138,7 +139,7 @@ func (a *App) Run(arguments []string) int {
 	procRoot := global.String("proc-root", "/proc", "procfs root")
 	interval := global.Float64("interval", 0, "monitor interval seconds")
 	noClear := global.Bool("no-clear", false, "do not clear terminal")
-	idleThreshold := global.String("idle-threshold", "", "idle threshold hours")
+	idleThreshold := global.String("idle-threshold", "", "idle threshold duration")
 	global.Usage = a.usage
 	if err := global.Parse(arguments); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -203,12 +204,12 @@ func (a *App) Run(arguments []string) int {
 	persistedConfig := loadedConfig.Config
 	cfg := persistedConfig
 	if supplied["idle-threshold"] {
-		hours, parseErr := parseThresholdHours(*idleThreshold)
+		minutes, parseErr := parseIdleThreshold(*idleThreshold)
 		if parseErr != nil {
 			fmt.Fprintf(a.Stderr, "--idle-threshold: %s\n", render.SanitizeTerminalText(parseErr.Error()))
 			return 2
 		}
-		cfg.Rules.ClaudeDesktopSSH.IdleThresholdHours = hours
+		cfg.Rules.ClaudeDesktopSSH.IdleThresholdMinutes = minutes
 	}
 	if command == "daemon" && intervalSet {
 		cfg.Monitor.IntervalSeconds = *interval
@@ -245,9 +246,7 @@ func (a *App) Run(arguments []string) int {
 			return 2
 		}
 		serviceLogger := logging.New(a.Stdout, cfg.Logging.Level)
-		if cfg.Logging.DeprecatedDirectory {
-			serviceLogger.Event("configuration_deprecated_field", "field", "logging.directory")
-		}
+		logDeprecatedConfiguration(serviceLogger, persistedConfig)
 		service, serviceErr := daemon.NewDaemonService(cfg, loadedConfig, effectiveConfigPath, homeDir, serviceLogger)
 		if serviceErr != nil {
 			fmt.Fprintf(a.Stderr, "Failed to initialize daemon: %s\n", render.SanitizeTerminalText(serviceErr.Error()))
@@ -336,7 +335,7 @@ func (a *App) runDaemonCommand(command daemon.Command, arguments []string) int {
 	}
 	response, err := a.callDaemon(command)
 	if err != nil {
-		fmt.Fprintf(a.Stderr, "%s. Start it with: systemctl --user enable --now ccd-curfew.service\n", render.SanitizeTerminalText(err.Error()))
+		fmt.Fprintln(a.Stderr, daemonFailureMessage(err))
 		return 2
 	}
 	if !response.OK {
@@ -420,8 +419,8 @@ func writeDaemonStatusSummary(w io.Writer, status *daemon.Status) {
 	if daemonVersion == "" {
 		daemonVersion = "unknown"
 	}
-	fmt.Fprintf(w, "CCD Curfew daemon %s: running  pid=%d  uid=%d  automation=%t  paused=%t  ready=%t\n",
-		render.SanitizeTerminalText(daemonVersion), status.DaemonPID, status.DaemonUID, auto.Enabled, status.Paused, status.AutomationReady)
+	fmt.Fprintf(w, "CCD Curfew daemon %s: running  pid=%d  uid=%d  paused=%t  ready=%t\n",
+		render.SanitizeTerminalText(daemonVersion), status.DaemonPID, status.DaemonUID, status.Paused, status.AutomationReady)
 	if status.Attention != "" {
 		fmt.Fprintf(w, "Attention required: %s\n", render.SanitizeTerminalText(status.Attention))
 	}
@@ -434,8 +433,8 @@ func writeDaemonStatusSummary(w io.Writer, status *daemon.Status) {
 	if status.Paused && auto.Enabled {
 		fmt.Fprintln(w, render.SanitizeTerminalText("Automatic SIGTERM delivery is paused; monitoring continues. Resume with: ccd-curfew resume"))
 	}
-	fmt.Fprintf(w, "Policy: require_swap=%t  confirmation=%ds  max_batch=%d  max_signals_per_hour=%d\n",
-		auto.RequireSwap, auto.ConfirmationSeconds, auto.MaxBatchSize, auto.MaxSignalsPerHour)
+	fmt.Fprintf(w, "Policy: enabled=%t  require_swap=%t  confirmation_seconds=%d  max_batch_size=%s  max_signals_per_hour=%s\n",
+		auto.Enabled, auto.RequireSwap, auto.ConfirmationSeconds, cleanupLimitText(auto.MaxBatchSize), cleanupLimitText(auto.MaxSignalsPerHour))
 	fmt.Fprintf(w, "State: candidates=%d  retained=%d  clients=%d  workers=%d  scan=%s\n",
 		status.Diagnostics.CurrentCandidates, status.Diagnostics.RetainedRecords, status.Diagnostics.ActiveClients,
 		status.Diagnostics.ActiveWorkers, status.Diagnostics.LastScanDuration)
@@ -453,7 +452,7 @@ func (a *App) runDaemonMonitor(interval time.Duration, intervalOverride, noClear
 	for {
 		response, err := daemon.Call(daemon.CommandSnapshot)
 		if err != nil {
-			fmt.Fprintf(a.Stderr, "%s. Start it with: systemctl --user enable --now ccd-curfew.service\n", render.SanitizeTerminalText(err.Error()))
+			fmt.Fprintln(a.Stderr, daemonFailureMessage(err))
 			return 2
 		}
 		if !response.OK || response.Status == nil {
@@ -504,19 +503,41 @@ func daemonMonitorTextOptions(status *daemon.Status, version, notice, emptyMessa
 	}
 }
 
-func parseThresholdHours(value string) (int, error) {
+// logDeprecatedConfiguration reports load-only compatibility keys found in
+// the configuration file once at daemon start.
+func logDeprecatedConfiguration(logger *logging.Logger, cfg config.Config) {
+	if cfg.Logging.DeprecatedDirectory {
+		logger.Event("configuration_deprecated_field", "field", "logging.directory")
+	}
+	switch cfg.Rules.ClaudeDesktopSSH.LegacyIdleThreshold {
+	case config.LegacyIdleThresholdApplied:
+		logger.Event("configuration_deprecated_field", "field", "rules.claude_desktop_ssh.idle_threshold_hours", "result", "applied_as_hours")
+	case config.LegacyIdleThresholdIgnored:
+		logger.Event("configuration_deprecated_field", "field", "rules.claude_desktop_ssh.idle_threshold_hours", "result", "ignored_for_idle_threshold_minutes")
+	}
+}
+
+// parseIdleThreshold reads a whole number followed by exactly one unit, m, h,
+// or d, and returns minutes. A bare number is refused: earlier releases read it
+// as hours, so reading it as minutes would silently shorten the threshold.
+func parseIdleThreshold(value string) (int, error) {
 	value = strings.TrimSpace(value)
 	if value == "" {
 		return 0, errors.New("enter a value")
 	}
-	hours, err := strconv.Atoi(value)
-	if err != nil {
-		return 0, errors.New("enter a whole number of hours, for example 30 or 48")
+	unitSize := map[byte]int{'m': 1, 'h': 60, 'd': 24 * 60}
+	size, ok := unitSize[value[len(value)-1]]
+	number := value[:len(value)-1]
+	if !ok || number == "" || validateNumericText(number) != nil {
+		return 0, errors.New("enter a whole number with a unit m, h, or d, for example 90m, 36h, or 2d")
 	}
-	if hours < config.MinIdleThresholdHours || hours > config.MaxIdleThresholdHours {
-		return 0, fmt.Errorf("hours must be between %d and %d", config.MinIdleThresholdHours, config.MaxIdleThresholdHours)
+	count, err := strconv.Atoi(number)
+	// Compare in the given unit before multiplying so a huge number cannot
+	// overflow into the range.
+	if err != nil || count > config.MaxIdleThresholdMinutes/size || count*size < config.MinIdleThresholdMinutes {
+		return 0, fmt.Errorf("the threshold must be between %s and %s", config.FormatIdleThreshold(config.MinIdleThresholdMinutes), config.FormatIdleThreshold(config.MaxIdleThresholdMinutes))
 	}
-	return hours, nil
+	return count * size, nil
 }
 
 func usesRemovedResidualThreshold(arguments []string) bool {
@@ -538,4 +559,24 @@ func isTerminal(stream any) bool {
 		return false
 	}
 	return terminalDevice(file)
+}
+
+// cleanupLimitText shows a cleanup limit, where zero means no limit.
+func cleanupLimitText(limit int) string {
+	if limit == 0 {
+		return "0 (no limit)"
+	}
+	return strconv.Itoa(limit)
+}
+
+// daemonFailureMessage explains a failed daemon request and how to recover.
+// A protocol version mismatch means the daemon is running but was started
+// from another version, so it needs a restart rather than a start.
+func daemonFailureMessage(err error) string {
+	text := render.SanitizeTerminalText(err.Error())
+	var mismatch *daemon.ProtocolVersionError
+	if errors.As(err, &mismatch) {
+		return text + ". The running daemon is from another version; restart it after upgrading: systemctl --user restart ccd-curfew.service"
+	}
+	return text + ". Start it with: systemctl --user enable --now ccd-curfew.service"
 }

@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	ProtocolVersion  = 6
+	ProtocolVersion  = 8
 	MaxRequestBytes  = 64 << 10
 	MaxResponseBytes = 4 << 20
 )
@@ -30,18 +30,22 @@ const (
 )
 
 type SettingsValues struct {
-	IdleThresholdHours  int  `json:"idle_threshold_hours"`
-	Enabled             bool `json:"enabled"`
-	RequireSwap         bool `json:"require_swap"`
-	ConfirmationSeconds int  `json:"confirmation_seconds"`
+	IdleThresholdMinutes int  `json:"idle_threshold_minutes"`
+	Enabled              bool `json:"enabled"`
+	RequireSwap          bool `json:"require_swap"`
+	ConfirmationSeconds  int  `json:"confirmation_seconds"`
+	MaxBatchSize         int  `json:"max_batch_size"`
+	MaxSignalsPerHour    int  `json:"max_signals_per_hour"`
 }
 
 func (s *SettingsValues) UnmarshalJSON(contents []byte) error {
 	type wire struct {
-		IdleThresholdHours  *int  `json:"idle_threshold_hours"`
-		Enabled             *bool `json:"enabled"`
-		RequireSwap         *bool `json:"require_swap"`
-		ConfirmationSeconds *int  `json:"confirmation_seconds"`
+		IdleThresholdMinutes *int  `json:"idle_threshold_minutes"`
+		Enabled              *bool `json:"enabled"`
+		RequireSwap          *bool `json:"require_swap"`
+		ConfirmationSeconds  *int  `json:"confirmation_seconds"`
+		MaxBatchSize         *int  `json:"max_batch_size"`
+		MaxSignalsPerHour    *int  `json:"max_signals_per_hour"`
 	}
 	var value wire
 	decoder := json.NewDecoder(bytes.NewReader(contents))
@@ -52,14 +56,17 @@ func (s *SettingsValues) UnmarshalJSON(contents []byte) error {
 	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
 		return errors.New("settings contain trailing JSON")
 	}
-	if value.IdleThresholdHours == nil || value.Enabled == nil || value.RequireSwap == nil || value.ConfirmationSeconds == nil {
-		return errors.New("settings require idle_threshold_hours, enabled, require_swap, and confirmation_seconds")
+	if value.IdleThresholdMinutes == nil || value.Enabled == nil || value.RequireSwap == nil || value.ConfirmationSeconds == nil ||
+		value.MaxBatchSize == nil || value.MaxSignalsPerHour == nil {
+		return errors.New("settings require idle_threshold_minutes, enabled, require_swap, confirmation_seconds, max_batch_size, and max_signals_per_hour")
 	}
 	*s = SettingsValues{
-		IdleThresholdHours:  *value.IdleThresholdHours,
-		Enabled:             *value.Enabled,
-		RequireSwap:         *value.RequireSwap,
-		ConfirmationSeconds: *value.ConfirmationSeconds,
+		IdleThresholdMinutes: *value.IdleThresholdMinutes,
+		Enabled:              *value.Enabled,
+		RequireSwap:          *value.RequireSwap,
+		ConfirmationSeconds:  *value.ConfirmationSeconds,
+		MaxBatchSize:         *value.MaxBatchSize,
+		MaxSignalsPerHour:    *value.MaxSignalsPerHour,
 	}
 	return nil
 }
@@ -157,7 +164,18 @@ func exchange(connection net.Conn, requestValue Request, expectedUID int) (Respo
 		return Response{}, errors.New("daemon response contains trailing JSON")
 	}
 	if response.Version != ProtocolVersion {
-		return Response{}, fmt.Errorf("unsupported daemon protocol version %d", response.Version)
+		return Response{}, &ProtocolVersionError{Version: response.Version}
 	}
 	return response, nil
+}
+
+// ProtocolVersionError reports a response from a daemon that speaks a
+// different protocol version. The daemon is running, typically from the
+// version installed before an upgrade.
+type ProtocolVersionError struct {
+	Version int
+}
+
+func (e *ProtocolVersionError) Error() string {
+	return fmt.Sprintf("unsupported daemon protocol version %d", e.Version)
 }

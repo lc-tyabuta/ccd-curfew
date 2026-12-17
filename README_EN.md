@@ -1,11 +1,15 @@
 # CCD Curfew
 
+![The ccd-curfew monitor screen listing Claude Desktop SSH workers with their status, memory, swap, Claude session state, and idle time](docs/images/monitor-plain.svg)
+
 English | [日本語](README_JP.md)
 
-CCD Curfew is a per-user Linux terminal monitor for Claude Desktop SSH remote
-workers. It explains accumulated worker processes and can automatically send a
-carefully revalidated `SIGTERM` when a verified Claude session has remained idle
-past the configured threshold.
+On a Linux host that Claude Desktop reaches over SSH, `ccd-cli` worker
+processes can accumulate and keep consuming memory and swap. CCD Curfew is a
+per-user Linux terminal monitor for Claude Desktop SSH remote workers. It
+explains accumulated worker processes and can automatically send a carefully
+revalidated `SIGTERM` when a verified Claude session has remained idle past the
+configured threshold.
 
 CCD Curfew is an independent open-source project and is not affiliated with or
 endorsed by Anthropic. References to Claude and Claude Desktop are used solely
@@ -48,16 +52,19 @@ first, set `auto_cleanup.enabled` to `false` before enabling the service. See
 
 ## Install
 
-Debian and Ubuntu users can install the native package:
+Debian and Ubuntu users can install the native package. `version` names the
+release to install:
 
 ```bash
+version=0.2.0
 arch=$(dpkg --print-architecture)
-curl -fLO "https://github.com/lc-tyabuta/ccd-curfew/releases/latest/download/ccd-curfew-linux-${arch}.deb"
-curl -fLO https://github.com/lc-tyabuta/ccd-curfew/releases/latest/download/checksums.txt
-gh attestation verify "ccd-curfew-linux-${arch}.deb" --repo lc-tyabuta/ccd-curfew
-gh attestation verify checksums.txt --repo lc-tyabuta/ccd-curfew
-sha256sum --check --ignore-missing checksums.txt
-sudo apt install "./ccd-curfew-linux-${arch}.deb"
+base_url="https://github.com/lc-tyabuta/ccd-curfew/releases/download/v${version}"
+curl -fLO "$base_url/ccd-curfew_${version}_${arch}.deb"
+curl -fLO "$base_url/ccd-curfew-${version}-checksums.txt"
+gh attestation verify "ccd-curfew_${version}_${arch}.deb" --repo lc-tyabuta/ccd-curfew
+gh attestation verify "ccd-curfew-${version}-checksums.txt" --repo lc-tyabuta/ccd-curfew
+sha256sum --check --ignore-missing "ccd-curfew-${version}-checksums.txt"
+sudo apt install "./ccd-curfew_${version}_${arch}.deb"
 ```
 
 The package installs the binary and user unit but does not enable or start the
@@ -132,9 +139,18 @@ The complete supported shape is in [config.example.json](config.example.json).
 Its values are the defaults used when no configuration file exists, including
 `auto_cleanup.enabled` set to `true`.
 Keep the configuration directory private (`0700`) and the file private (`0600`).
-The terminal settings screen, opened with `s`, can update the idle threshold,
-automatic-cleanup enablement, Swap requirement, and confirmation duration while
-the daemon is running.
+The terminal settings screen, opened with `s`, shows the settings by their
+configuration keys and can update them while the daemon is running:
+`idle_threshold_minutes`, and under `auto_cleanup`, `enabled`, `require_swap`,
+`confirmation_seconds`, and the limits on automatic `SIGTERM` per batch
+(`max_batch_size`, 0–64) and per hour (`max_signals_per_hour`, 0–1024). A limit
+of 0, the default, means no limit.
+
+The idle threshold, `rules.claude_desktop_ssh.idle_threshold_minutes`, is a
+whole number of minutes from 5 to 43200 (30 days). A file written by an
+earlier version may still contain `idle_threshold_hours`: it is read as hours
+when `idle_threshold_minutes` is absent and ignored when both are present.
+Saving from the settings screen writes only `idle_threshold_minutes`.
 
 ## Build and verify
 

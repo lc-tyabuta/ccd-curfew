@@ -43,32 +43,34 @@ stat -c '%U %a %n' "$XDG_RUNTIME_DIR"
 
 ### Debian または Ubuntu
 
-パッケージとチェックサムファイルをダウンロードします。
+パッケージとチェックサムファイルをダウンロードします。`version` には、インストールする
+リリースの版を指定します。
 
 ```bash
 mkdir -p "$HOME/Downloads/ccd-curfew-install"
 cd "$HOME/Downloads/ccd-curfew-install"
+version=0.2.0
 arch=$(dpkg --print-architecture)
-base_url=https://github.com/lc-tyabuta/ccd-curfew/releases/latest/download
-curl -fLO "$base_url/ccd-curfew-linux-${arch}.deb"
-curl -fLO "$base_url/checksums.txt"
+base_url="https://github.com/lc-tyabuta/ccd-curfew/releases/download/v${version}"
+curl -fLO "$base_url/ccd-curfew_${version}_${arch}.deb"
+curl -fLO "$base_url/ccd-curfew-${version}-checksums.txt"
 ```
 
 インストールの前に、パッケージが公開元のワークフローで作られたことと、ファイルの
 チェックサムを確認します。
 
 ```bash
-gh attestation verify "ccd-curfew-linux-${arch}.deb" --repo lc-tyabuta/ccd-curfew
-gh attestation verify checksums.txt --repo lc-tyabuta/ccd-curfew
-sha256sum --check --ignore-missing checksums.txt
+gh attestation verify "ccd-curfew_${version}_${arch}.deb" --repo lc-tyabuta/ccd-curfew
+gh attestation verify "ccd-curfew-${version}-checksums.txt" --repo lc-tyabuta/ccd-curfew
+sha256sum --check --ignore-missing "ccd-curfew-${version}-checksums.txt"
 ```
 
 パッケージの情報と内容を確認し、インストールします。
 
 ```bash
-dpkg-deb --info "ccd-curfew-linux-${arch}.deb"
-dpkg-deb --contents "ccd-curfew-linux-${arch}.deb"
-sudo apt install "./ccd-curfew-linux-${arch}.deb"
+dpkg-deb --info "ccd-curfew_${version}_${arch}.deb"
+dpkg-deb --contents "ccd-curfew_${version}_${arch}.deb"
+sudo apt install "./ccd-curfew_${version}_${arch}.deb"
 ```
 
 インストールされるファイルは次のとおりです。
@@ -82,36 +84,39 @@ sudo apt install "./ccd-curfew-linux-${arch}.deb"
 
 ### リリースアーカイブ
 
-アーカイブとチェックサムファイルをダウンロードします。`uname -m` が `x86_64` なら
-`arch=amd64`、`aarch64` なら `arch=arm64` とします。
+アーカイブとチェックサムファイルをダウンロードします。`version` にはインストールする
+リリースの版を指定し、`uname -m` が `x86_64` なら `arch=amd64`、`aarch64` なら
+`arch=arm64` とします。
 
 ```bash
 mkdir -p "$HOME/Downloads/ccd-curfew-install"
 cd "$HOME/Downloads/ccd-curfew-install"
+version=0.2.0
 arch=amd64
-base_url=https://github.com/lc-tyabuta/ccd-curfew/releases/latest/download
-curl -fLO "$base_url/ccd-curfew-linux-${arch}.tar.gz"
-curl -fLO "$base_url/checksums.txt"
+base_url="https://github.com/lc-tyabuta/ccd-curfew/releases/download/v${version}"
+curl -fLO "$base_url/ccd-curfew-${version}-linux-${arch}.tar.gz"
+curl -fLO "$base_url/ccd-curfew-${version}-checksums.txt"
 ```
 
 インストールの前に、アーカイブが公開元のワークフローで作られたことと、ファイルの
 チェックサムを確認します。
 
 ```bash
-gh attestation verify "ccd-curfew-linux-${arch}.tar.gz" --repo lc-tyabuta/ccd-curfew
-gh attestation verify checksums.txt --repo lc-tyabuta/ccd-curfew
-sha256sum --check --ignore-missing checksums.txt
+gh attestation verify "ccd-curfew-${version}-linux-${arch}.tar.gz" --repo lc-tyabuta/ccd-curfew
+gh attestation verify "ccd-curfew-${version}-checksums.txt" --repo lc-tyabuta/ccd-curfew
+sha256sum --check --ignore-missing "ccd-curfew-${version}-checksums.txt"
 ```
 
-別のホストにインストールする場合は、アーカイブと `checksums.txt` をコピーした後、
-そのホストでもう一度 `sha256sum` を実行します。
+別のホストにインストールする場合は、アーカイブと `ccd-curfew-<version>-checksums.txt` を
+コピーした後、そのホストでもう一度 `sha256sum` を実行します。
 
-アーカイブのあるディレクトリで `arch` を同じように設定し、展開したファイルを配置します。
+アーカイブのあるディレクトリで `version` と `arch` を同じように設定し、展開したファイルを
+配置します。
 
 <!-- archive-install:begin -->
 ```bash
-tar -xzf "ccd-curfew-linux-${arch}.tar.gz"
-cd "ccd-curfew-linux-${arch}"
+tar -xzf "ccd-curfew-${version}-linux-${arch}.tar.gz"
+cd "ccd-curfew-${version}-linux-${arch}"
 install -D -m 0755 ccd-curfew "$HOME/.local/bin/ccd-curfew"
 install -D -m 0644 ccd-curfew.service "$HOME/.config/systemd/user/ccd-curfew.service"
 install -D -m 0644 ccd-curfew-local.conf "$HOME/.config/systemd/user/ccd-curfew.service.d/10-local-bin.conf"
@@ -292,13 +297,18 @@ Claude Desktop からだけ接続する利用者の役には立ちません。�
 ccd-curfew pause
 ```
 
-Debian パッケージの場合は、ダウンロードと検証の手順を繰り返してから、次を実行します。
+Debian パッケージの場合は、新しい `version` でダウンロードと検証の手順を繰り返してから、
+次を実行します。
 
 ```bash
-sudo apt install "./ccd-curfew-linux-${arch}.deb"
+sudo apt install "./ccd-curfew_${version}_${arch}.deb"
+systemctl --user daemon-reload
 systemctl --user restart ccd-curfew.service
 ccd-curfew status
 ```
+
+パッケージは、利用者のサービスマネージャーに unit ファイルを読み込み直させません。`daemon-reload`
+を実行しないと、再起動したサービスは、新しい実行ファイルを前の版の unit の設定で動かします。
 
 リリースアーカイブの場合は、ダウンロード、検証、展開、配置をもう一度行ってから、次の
 コマンドを実行します。

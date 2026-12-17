@@ -78,5 +78,6 @@ Description: Safe per-user monitor for Claude Desktop SSH workers
  strictly revalidated automatic SIGTERM cleanup through a systemd user service.
 EOF
 
+# Debian's package_version_architecture file name.
 dpkg-deb --build --root-owner-group "$package_root" \
-	"$output_directory/ccd-curfew-linux-$architecture.deb" >/dev/null
+	"$output_directory/ccd-curfew_${package_version}_${architecture}.deb" >/dev/null

@@ -7,13 +7,13 @@
   },
   "rules": {
     "claude_desktop_ssh": {
-      "idle_threshold_hours": 30,
+      "idle_threshold_minutes": 1800,
       "auto_cleanup": {
         "enabled": true,
         "require_swap": false,
         "confirmation_seconds": 30,
-        "max_batch_size": 8,
-        "max_signals_per_hour": 32
+        "max_batch_size": 0,
+        "max_signals_per_hour": 0
       }
     }
   },

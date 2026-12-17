@@ -36,31 +36,32 @@ access, copy the verified files to the target host, and install there.
 
 ### Debian or Ubuntu package
 
-Download the package and checksum set:
+Download the package and checksum set. `version` names the release to install:
 
 ```bash
 mkdir -p "$HOME/Downloads/ccd-curfew-install"
 cd "$HOME/Downloads/ccd-curfew-install"
+version=0.2.0
 arch=$(dpkg --print-architecture)
-base_url=https://github.com/lc-tyabuta/ccd-curfew/releases/latest/download
-curl -fLO "$base_url/ccd-curfew-linux-${arch}.deb"
-curl -fLO "$base_url/checksums.txt"
+base_url="https://github.com/lc-tyabuta/ccd-curfew/releases/download/v${version}"
+curl -fLO "$base_url/ccd-curfew_${version}_${arch}.deb"
+curl -fLO "$base_url/ccd-curfew-${version}-checksums.txt"
 ```
 
 Verify the publisher workflow and file checksum before installation:
 
 ```bash
-gh attestation verify "ccd-curfew-linux-${arch}.deb" --repo lc-tyabuta/ccd-curfew
-gh attestation verify checksums.txt --repo lc-tyabuta/ccd-curfew
-sha256sum --check --ignore-missing checksums.txt
+gh attestation verify "ccd-curfew_${version}_${arch}.deb" --repo lc-tyabuta/ccd-curfew
+gh attestation verify "ccd-curfew-${version}-checksums.txt" --repo lc-tyabuta/ccd-curfew
+sha256sum --check --ignore-missing "ccd-curfew-${version}-checksums.txt"
 ```
 
 Inspect and install:
 
 ```bash
-dpkg-deb --info "ccd-curfew-linux-${arch}.deb"
-dpkg-deb --contents "ccd-curfew-linux-${arch}.deb"
-sudo apt install "./ccd-curfew-linux-${arch}.deb"
+dpkg-deb --info "ccd-curfew_${version}_${arch}.deb"
+dpkg-deb --contents "ccd-curfew_${version}_${arch}.deb"
+sudo apt install "./ccd-curfew_${version}_${arch}.deb"
 ```
 
 The package installs:
@@ -74,36 +75,39 @@ the user service.
 
 ### Release archive
 
-Download the archive and checksum set. Set `arch` to `amd64` on `x86_64` or to
-`arm64` on `aarch64`, matching `uname -m`:
+Download the archive and checksum set. Set `version` to the release to install
+and `arch` to `amd64` on `x86_64` or to `arm64` on `aarch64`, matching
+`uname -m`:
 
 ```bash
 mkdir -p "$HOME/Downloads/ccd-curfew-install"
 cd "$HOME/Downloads/ccd-curfew-install"
+version=0.2.0
 arch=amd64
-base_url=https://github.com/lc-tyabuta/ccd-curfew/releases/latest/download
-curl -fLO "$base_url/ccd-curfew-linux-${arch}.tar.gz"
-curl -fLO "$base_url/checksums.txt"
+base_url="https://github.com/lc-tyabuta/ccd-curfew/releases/download/v${version}"
+curl -fLO "$base_url/ccd-curfew-${version}-linux-${arch}.tar.gz"
+curl -fLO "$base_url/ccd-curfew-${version}-checksums.txt"
 ```
 
 Verify the publisher workflow and file checksum before installation:
 
 ```bash
-gh attestation verify "ccd-curfew-linux-${arch}.tar.gz" --repo lc-tyabuta/ccd-curfew
-gh attestation verify checksums.txt --repo lc-tyabuta/ccd-curfew
-sha256sum --check --ignore-missing checksums.txt
+gh attestation verify "ccd-curfew-${version}-linux-${arch}.tar.gz" --repo lc-tyabuta/ccd-curfew
+gh attestation verify "ccd-curfew-${version}-checksums.txt" --repo lc-tyabuta/ccd-curfew
+sha256sum --check --ignore-missing "ccd-curfew-${version}-checksums.txt"
 ```
 
-When installing on another host, copy the archive and `checksums.txt` to it and
-run the `sha256sum` command again there.
+When installing on another host, copy the archive and
+`ccd-curfew-<version>-checksums.txt` to it and run the `sha256sum` command again
+there.
 
-In the directory that contains the archive, set `arch` as above, then extract
-the archive and place its files:
+In the directory that contains the archive, set `version` and `arch` as above,
+then extract the archive and place its files:
 
 <!-- archive-install:begin -->
 ```bash
-tar -xzf "ccd-curfew-linux-${arch}.tar.gz"
-cd "ccd-curfew-linux-${arch}"
+tar -xzf "ccd-curfew-${version}-linux-${arch}.tar.gz"
+cd "ccd-curfew-${version}-linux-${arch}"
 install -D -m 0755 ccd-curfew "$HOME/.local/bin/ccd-curfew"
 install -D -m 0644 ccd-curfew.service "$HOME/.config/systemd/user/ccd-curfew.service"
 install -D -m 0644 ccd-curfew-local.conf "$HOME/.config/systemd/user/ccd-curfew.service.d/10-local-bin.conf"
@@ -294,13 +298,19 @@ Pause automatic delivery before replacing files:
 ccd-curfew pause
 ```
 
-For a Debian package, repeat the download and verification steps, then run:
+For a Debian package, repeat the download and verification steps with the new
+`version`, then run:
 
 ```bash
-sudo apt install "./ccd-curfew-linux-${arch}.deb"
+sudo apt install "./ccd-curfew_${version}_${arch}.deb"
+systemctl --user daemon-reload
 systemctl --user restart ccd-curfew.service
 ccd-curfew status
 ```
+
+The package does not reload your user service manager. Without
+`daemon-reload`, the restart runs the new executable with the unit settings of
+the previous version.
 
 For a release archive installation, repeat the download, verification, and
 extract-and-place steps, then run:

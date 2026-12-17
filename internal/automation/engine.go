@@ -365,8 +365,16 @@ func (e *Engine) ObserveWithCompleteness(snapshot model.ProcessSnapshot, finding
 	if !e.config.Enabled || e.paused || e.Blocked() != nil {
 		return decision
 	}
-	limit := e.config.MaxSignalsPerHour - e.signalsInLastHour(bootNow)
-	batchLimit := min(e.config.MaxBatchSize, max(limit, 0))
+	// A limit of zero means no limit. Signal times are still recorded so a
+	// limit set later counts the signals of the last hour.
+	hourlyRemaining := math.MaxInt
+	if e.config.MaxSignalsPerHour > 0 {
+		hourlyRemaining = max(e.config.MaxSignalsPerHour-e.signalsInLastHour(bootNow), 0)
+	}
+	batchLimit := hourlyRemaining
+	if e.config.MaxBatchSize > 0 {
+		batchLimit = min(e.config.MaxBatchSize, hourlyRemaining)
+	}
 	for _, identity := range identities {
 		entry, exists := e.candidates[identity]
 		if !exists || bootNow < entry.first {
@@ -377,7 +385,7 @@ func (e *Engine) ObserveWithCompleteness(snapshot model.ProcessSnapshot, finding
 			continue
 		}
 		if len(decision.Batch) >= batchLimit {
-			if limit <= len(decision.Batch) {
+			if hourlyRemaining <= len(decision.Batch) {
 				decision.RateLimited = true
 				entry.reason = model.AutomationReasonRateLimited
 				e.candidates[identity] = entry

@@ -18,12 +18,12 @@
 <path d="M1041.2 55.0Q1045.4 55.0 1045.4 64.0" stroke="#5f87d7" fill="none" stroke-width="1.4"/>
 <path d="M58.4 379.0Q54.2 379.0 54.2 370.0" stroke="#5f87d7" fill="none" stroke-width="1.4"/>
 <path d="M1041.2 379.0Q1045.4 379.0 1045.4 370.0" stroke="#5f87d7" fill="none" stroke-width="1.4"/>
-<text x="66.8" y="77.5" fill="#7d56f4" textLength="764.4" lengthAdjust="spacingAndGlyphs" font-weight="bold">CCD Curfew v0.1.0                                                             Auto SIGTERM:</text>
+<text x="66.8" y="77.5" fill="#7d56f4" textLength="764.4" lengthAdjust="spacingAndGlyphs" font-weight="bold">CCD Curfew v0.2.0                                                             Auto SIGTERM:</text>
 <text x="839.6" y="77.5" fill="#87d700" textLength="16.8" lengthAdjust="spacingAndGlyphs" font-weight="bold">ON</text>
 <text x="873.2" y="77.5" fill="#7d56f4" textLength="159.6" lengthAdjust="spacingAndGlyphs" font-weight="bold">2026-10-12 14:30:00</text>
 <text x="83.6" y="113.5" fill="#d6d9e0" textLength="344.4" lengthAdjust="spacingAndGlyphs">processes=6  RSS=3.25 GiB  Swap=410.0 MiB</text>
 <text x="755.6" y="113.5" fill="#d6d9e0" textLength="277.2" lengthAdjust="spacingAndGlyphs">Stats   Since 2026-10-05 09:12:40</text>
-<text x="83.6" y="131.5" fill="#d6d9e0" textLength="302.4" lengthAdjust="spacingAndGlyphs">- Idle judgment threshold (30 hours)</text>
+<text x="83.6" y="131.5" fill="#d6d9e0" textLength="386.4" lengthAdjust="spacingAndGlyphs">- idle_threshold_minutes: 1800 (1 day 6 hours)</text>
 <text x="797.6" y="131.5" fill="#d6d9e0" textLength="235.2" lengthAdjust="spacingAndGlyphs">Procs        PSS        Swap</text>
 <text x="83.6" y="149.5" fill="#d6d9e0" textLength="352.8" lengthAdjust="spacingAndGlyphs">- ccd-cli Version distribution: 2.1.42 × 6</text>
 <text x="772.4" y="149.5" fill="#d6d9e0" textLength="260.4" lengthAdjust="spacingAndGlyphs">1d     3   1.20 GiB   210.0 MiB</text>

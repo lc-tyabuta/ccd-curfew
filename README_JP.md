@@ -1,11 +1,15 @@
 # CCD Curfew
 
+![Claude Desktop の SSH ワーカーを、状態、メモリ、Swap、Claude セッションの状態、idle 時間とともに一覧にした ccd-curfew monitor の画面](docs/images/monitor-plain.svg)
+
 [English](README_EN.md) | 日本語
 
-CCD Curfew は、Claude Desktop の SSH リモートワーカーを監視する、ユーザー単位の
-Linux 端末モニターです。溜まったワーカープロセスの状態を説明し、検証済みの Claude
-セッションが設定したしきい値を超えて idle のままになったときに、慎重に再検証した
-`SIGTERM` を自動で送ることができます。
+Claude Desktop が SSH で接続する Linux ホストでは、`ccd-cli` のワーカープロセスが
+溜まり、メモリと Swap を使い続けることがあります。CCD Curfew は、Claude Desktop の
+SSH リモートワーカーを監視する、ユーザー単位の Linux 端末モニターです。溜まった
+ワーカープロセスの状態を説明し、検証済みの Claude セッションが設定したしきい値を
+超えて idle のままになったときに、慎重に再検証した `SIGTERM` を自動で送ることが
+できます。
 
 CCD Curfewは独立したオープンソースプロジェクトであり、Anthropicとの提携関係はなく、
 同社による承認を受けたものではありません。本書のClaudeおよびClaude Desktopへの言及は、
@@ -48,16 +52,19 @@ CCD Curfew は root なしで動作し、実 UID、実効 UID、保存 UID、フ
 
 ## インストール
 
-Debian と Ubuntu では、ネイティブパッケージをインストールできます。
+Debian と Ubuntu では、ネイティブパッケージをインストールできます。`version` には、
+インストールするリリースの版を指定します。
 
 ```bash
+version=0.2.0
 arch=$(dpkg --print-architecture)
-curl -fLO "https://github.com/lc-tyabuta/ccd-curfew/releases/latest/download/ccd-curfew-linux-${arch}.deb"
-curl -fLO https://github.com/lc-tyabuta/ccd-curfew/releases/latest/download/checksums.txt
-gh attestation verify "ccd-curfew-linux-${arch}.deb" --repo lc-tyabuta/ccd-curfew
-gh attestation verify checksums.txt --repo lc-tyabuta/ccd-curfew
-sha256sum --check --ignore-missing checksums.txt
-sudo apt install "./ccd-curfew-linux-${arch}.deb"
+base_url="https://github.com/lc-tyabuta/ccd-curfew/releases/download/v${version}"
+curl -fLO "$base_url/ccd-curfew_${version}_${arch}.deb"
+curl -fLO "$base_url/ccd-curfew-${version}-checksums.txt"
+gh attestation verify "ccd-curfew_${version}_${arch}.deb" --repo lc-tyabuta/ccd-curfew
+gh attestation verify "ccd-curfew-${version}-checksums.txt" --repo lc-tyabuta/ccd-curfew
+sha256sum --check --ignore-missing "ccd-curfew-${version}-checksums.txt"
+sudo apt install "./ccd-curfew_${version}_${arch}.deb"
 ```
 
 パッケージはバイナリとユーザーユニットをインストールしますが、サービスの有効化や起動は
@@ -140,8 +147,16 @@ Private Dirty も収集します。タイトルの行には、自動 `SIGTERM` �
 対応している設定の全体は [config.example.json](config.example.json) にあります。
 その値は、設定ファイルがない場合に使われる既定値と同じで、`auto_cleanup.enabled` は
 `true` です。設定ディレクトリは非公開（`0700`）、設定ファイルも非公開（`0600`）に
-保ってください。`s` で開く端末の設定画面では、daemon の動作中に、idle のしきい値、
-自動クリーンアップの有効・無効、Swap の要件、確認期間を変更できます。
+保ってください。`s` で開く端末の設定画面は、設定を設定ファイルのキーの名前で表示し、daemon の動作中に
+変更できます。対象は `idle_threshold_minutes` と、`auto_cleanup` の下の `enabled`、
+`require_swap`、`confirmation_seconds`、自動 `SIGTERM` の 1 回あたりの上限
+（`max_batch_size`、0〜64）と 1 時間あたりの上限（`max_signals_per_hour`、0〜1024）です。
+上限の 0 は上限なしを意味し、既定値は 0 です。
+
+idle のしきい値 `rules.claude_desktop_ssh.idle_threshold_minutes` は、5 から 43200（30 日）までの
+整数の分です。以前の版が書いた設定ファイルには `idle_threshold_hours` が残っていることがあります。
+これは、`idle_threshold_minutes` がないときは時間として読まれ、両方があるときは無視されます。
+設定画面で保存すると、`idle_threshold_minutes` だけが書かれます。
 
 ## ビルドと検証
 

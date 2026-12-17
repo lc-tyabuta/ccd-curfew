@@ -3,6 +3,7 @@ package render
 import (
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 
 	"charm.land/lipgloss/v2"
@@ -224,13 +225,15 @@ func styledConnectedDivider(frameWidth int) string {
 
 type SettingsForm struct {
 	ConfigPath              string
-	SavedIdleHours          int
-	EffectiveIdleHours      int
+	SavedIdleMinutes        int
+	EffectiveIdleMinutes    int
 	IdleThresholdOverridden bool
 	IdleDraft               string
 	EnabledDraft            bool
 	RequireSwapDraft        bool
 	ConfirmationDraft       string
+	BatchDraft              string
+	HourlyDraft             string
 	Focus                   int
 	Editing                 bool
 	EditValue               string
@@ -241,15 +244,21 @@ type SettingsForm struct {
 	Notice                  string
 }
 
-func StyledSettings(form SettingsForm, terminalWidth int) string {
+// StyledSettings renders the settings screen. With a positive terminal height
+// the frame fills the terminal and every part keeps its row whether or not a
+// notice is shown: the notice uses the rows left free between the action and
+// the key help, and it is cut short rather than moving anything. When the
+// content does not fit, blank separators go first, then the description of
+// the selected key, and finally only the rows around the focus are shown.
+func StyledSettings(form SettingsForm, terminalWidth, terminalHeight int) string {
 	notice := SanitizeTerminalText(form.Notice)
 	frameWidth := normalizedDialogWidth(terminalWidth)
 	contentWidth := max(frameWidth-frameStyle(frameWidth).GetHorizontalFrameSize(), 1)
 	boolLabel := func(value bool) string {
 		if value {
-			return "enabled"
+			return "true"
 		}
-		return "disabled"
+		return "false"
 	}
 	focusStyle := lipgloss.NewStyle().Reverse(true)
 	cursorStyle := lipgloss.NewStyle().Underline(true)
@@ -268,37 +277,160 @@ func StyledSettings(form SettingsForm, terminalWidth int) string {
 		}
 		return renderNumericCursor(form.EditValue, form.EditCursor, cursorStyle)
 	}
-	const settingsLabelWidth = len("Idle judgment threshold")
+	const settingsLabelWidth = len("idle_threshold_minutes")
 	settingsRow := func(label, value string) string {
 		return fmt.Sprintf("  %*s: %s", settingsLabelWidth, label, value)
 	}
-	path := ansi.Wrap("Configuration file: "+SanitizeTerminalText(form.ConfigPath), contentWidth, "")
-	lines := []string{
-		lipgloss.NewStyle().Bold(true).Foreground(accentColor).Render("CCD Curfew  Settings"),
-		path,
-		"",
-		"Detection",
-		ansi.Wrap(settingsRow("Idle judgment threshold", fmt.Sprintf("%shours (range: %d–%d)", numericField(0, form.IdleDraft), config.MinIdleThresholdHours, config.MaxIdleThresholdHours)), contentWidth, ""),
-		"",
-		"Automatic cleanup",
-		settingsRow("Automatic SIGTERM", focusedValue(1, boolLabel(form.EnabledDraft))),
-		settingsRow("Require positive Swap", focusedValue(2, boolLabel(form.RequireSwapDraft))),
-		ansi.Wrap(settingsRow("Confirmation period", fmt.Sprintf("%sseconds (range: %d–%d)", numericField(3, form.ConfirmationDraft), config.MinConfirmationSeconds, config.MaxConfirmationSeconds)), contentWidth, ""),
+	wrapped := func(text string) []string {
+		return strings.Split(ansi.Wrap(text, contentWidth, ""), "\n")
 	}
+	// The breakdown follows the text being typed so it updates on every key.
+	idleText := form.IdleDraft
+	if form.Editing && form.Focus == 0 {
+		idleText = form.EditValue
+	}
+	title := lipgloss.NewStyle().Bold(true).Foreground(accentColor).Render("CCD Curfew  Settings")
+	head := wrapped("Configuration file: " + SanitizeTerminalText(form.ConfigPath))
+	// Each setting is a block of lines; focusBlock maps the focus to a block.
+	detection := [][]string{
+		{"rules.claude_desktop_ssh"},
+		append(wrapped(settingsRow("idle_threshold_minutes", fmt.Sprintf("%s(range: %d–%d)", numericField(0, form.IdleDraft), config.MinIdleThresholdMinutes, config.MaxIdleThresholdMinutes))),
+			wrapped(alignedSettingsNote(idleThresholdPreview(idleText), settingsLabelWidth+4, contentWidth))...),
+	}
+	cleanup := [][]string{
+		{"rules.claude_desktop_ssh.auto_cleanup"},
+		wrapped(settingsRow("enabled", focusedValue(1, boolLabel(form.EnabledDraft)))),
+		wrapped(settingsRow("require_swap", focusedValue(2, boolLabel(form.RequireSwapDraft)))),
+		wrapped(settingsRow("confirmation_seconds", fmt.Sprintf("%s(range: %d–%d)", numericField(3, form.ConfirmationDraft), config.MinConfirmationSeconds, config.MaxConfirmationSeconds))),
+		wrapped(settingsRow("max_batch_size", fmt.Sprintf("%s(0 = no limit; range: %d–%d)", numericField(4, form.BatchDraft), config.MinBatchSizeLimit, config.MaxBatchSizeLimit))),
+		wrapped(settingsRow("max_signals_per_hour", fmt.Sprintf("%s(0 = no limit; range: %d–%d)", numericField(5, form.HourlyDraft), config.MinSignalsPerHourLimit, config.MaxSignalsPerHourLimit))),
+	}
+	// The description area is as tall as the longest description at this
+	// width, so moving the focus never moves the lines below it.
+	descriptionHeight := 0
+	for focus := range settingsFocusCount {
+		if description := settingDescription(focus); description != "" {
+			descriptionHeight = max(descriptionHeight, len(wrapped(description)))
+		}
+	}
+	description := make([]string, descriptionHeight)
+	if text := settingDescription(form.Focus); text != "" && !form.ConfirmExit {
+		copy(description, wrapped(text))
+	}
+	var override []string
 	if form.IdleThresholdOverridden {
-		lines = append(lines, "", fmt.Sprintf("Saved idle threshold: %d hours", form.SavedIdleHours),
-			fmt.Sprintf("Effective idle threshold: %d hours (runtime override)", form.EffectiveIdleHours),
-			"The saved value takes effect after a daemon start without the runtime override.")
+		override = append(override, wrapped(fmt.Sprintf("Saved idle_threshold_minutes: %d (%s)", form.SavedIdleMinutes, config.FormatIdleThreshold(form.SavedIdleMinutes)))...)
+		override = append(override, wrapped(fmt.Sprintf("Effective idle_threshold_minutes: %d (%s, runtime override)", form.EffectiveIdleMinutes, config.FormatIdleThreshold(form.EffectiveIdleMinutes)))...)
+		override = append(override, wrapped("The saved value takes effect after a daemon start without the runtime override.")...)
 	}
-	if notice != "" {
-		lines = append(lines, "", "Notice: "+notice)
-	}
-	action := focusedValue(4, "Apply and save")
-	footer := "[Tab/↑/↓] move  [Space] edit/toggle  [Enter on Apply] save  [Esc] close"
+	action := []string{"  " + focusedValue(6, "Apply and save")}
+	footerText := "[Tab/↑/↓] move  [Space] edit/toggle  [Enter on Apply] save  [Esc] close"
 	if form.Editing {
-		footer = "[0–9] input  [←/→/Home/End] move  [Backspace/Delete/Ctrl+U] edit  [Enter] accept  [Esc] cancel edit"
+		footerText = "[0–9] input  [←/→/Home/End] move  [Backspace/Delete/Ctrl+U] edit  [Enter] accept  [Esc] cancel edit"
 	}
-	lines = append(lines, "", "  "+action, "", ansi.Wrap(footer, contentWidth, ""))
+	footer := wrapped(footerText)
+	var noticeLines []string
+	if notice != "" {
+		noticeLines = wrapped("Notice: " + notice)
+	}
+
+	// layout builds the lines above the notice for one compaction level and
+	// reports the line of the focused setting.
+	layout := func(spacing, withDescription bool) ([]string, int) {
+		lines := []string{title}
+		lines = append(lines, head...)
+		focusLine := 0
+		addBlank := func() {
+			if spacing {
+				lines = append(lines, "")
+			}
+		}
+		addBlocks := func(blocks [][]string, firstFocus int) {
+			for index, block := range blocks {
+				if index > 0 && form.Focus == firstFocus+index-1 {
+					focusLine = len(lines)
+				}
+				lines = append(lines, block...)
+			}
+		}
+		addBlank()
+		addBlocks(detection, 0)
+		addBlank()
+		addBlocks(cleanup, 1)
+		if withDescription && descriptionHeight > 0 {
+			addBlank()
+			lines = append(lines, description...)
+		}
+		if len(override) > 0 {
+			addBlank()
+			lines = append(lines, override...)
+		}
+		addBlank()
+		if form.Focus == settingsFocusApply {
+			focusLine = len(lines)
+		}
+		lines = append(lines, action...)
+		return lines, focusLine
+	}
+
+	contentHeight := 0
+	if terminalHeight > 0 {
+		contentHeight = max(terminalHeight-frameStyle(frameWidth).GetVerticalFrameSize(), 1)
+	}
+	var lines []string
+	if contentHeight == 0 {
+		// Without a known height the screen takes its natural height, and the
+		// notice occupies its own lines above the key help.
+		lines, _ = layout(true, true)
+		lines = append(lines, "")
+		if len(noticeLines) > 0 {
+			lines = append(lines, noticeLines...)
+			lines = append(lines, "")
+		}
+		lines = append(lines, footer...)
+	} else {
+		// Keep at least two rows for a notice and one blank row before the key
+		// help, so a notice never needs a row that another part uses.
+		reserved := settingsNoticeRows + 1 + len(footer)
+		var focusLine int
+		fitted := false
+		for _, level := range []struct{ spacing, description bool }{{true, true}, {false, true}, {false, false}} {
+			lines, focusLine = layout(level.spacing, level.description)
+			if len(lines)+reserved <= contentHeight {
+				fitted = true
+				break
+			}
+		}
+		if !fitted {
+			// Show the title and the rows around the focus.
+			window := max(contentHeight-reserved-1, 1)
+			body := lines[1:]
+			focusLine = max(focusLine-1, 0)
+			first := min(max(focusLine-window/2, 0), max(len(body)-window, 0))
+			lines = append([]string{title}, body[first:min(first+window, len(body))]...)
+		}
+		free := max(contentHeight-len(lines)-1-len(footer), 0)
+		if len(noticeLines) > 0 && len(noticeLines) < free {
+			// Separate the notice from the action when a row is to spare.
+			noticeLines = append([]string{""}, noticeLines...)
+		}
+		if len(noticeLines) > free {
+			noticeLines = noticeLines[:free]
+			if free > 0 {
+				last := ansi.Truncate(noticeLines[free-1], max(contentWidth-1, 0), "")
+				noticeLines[free-1] = last + "…"
+			}
+		}
+		lines = append(lines, noticeLines...)
+		for len(lines) < contentHeight-1-len(footer) {
+			lines = append(lines, "")
+		}
+		lines = append(lines, "")
+		lines = append(lines, footer...)
+		if len(lines) > contentHeight {
+			lines = lines[:contentHeight]
+		}
+	}
 	settings := frameStyle(frameWidth).Render(strings.Join(lines, "\n"))
 	if !form.ConfirmExit {
 		return settings
@@ -459,4 +591,56 @@ func hasMonitorStatus(line, status string) bool {
 
 func isMonitorDivider(line string) bool {
 	return line != "" && strings.Trim(line, "─") == ""
+}
+
+// idleThresholdPreview presents the idle threshold text in minutes as days,
+// hours, and minutes, or says why it cannot.
+// settingDescription explains the configuration key at a settings focus.
+// The rows name the keys exactly as the configuration file spells them, and
+// this text says what the focused key decides.
+const (
+	settingsFocusApply = 6
+	settingsFocusCount = 7
+	// settingsNoticeRows is the least number of rows kept free for a notice.
+	settingsNoticeRows = 2
+)
+
+func settingDescription(focus int) string {
+	switch focus {
+	case 0:
+		return "idle_threshold_minutes: how long a Claude session must be idle, in minutes, before its processes can receive automatic SIGTERM."
+	case 1:
+		return "enabled: whether CCD Curfew sends automatic SIGTERM to eligible processes."
+	case 2:
+		return "require_swap: when true, only processes that have memory swapped out are eligible."
+	case 3:
+		return "confirmation_seconds: how long a process must stay eligible, in seconds, before it receives automatic SIGTERM."
+	case 4:
+		return "max_batch_size: the most processes that receive automatic SIGTERM at one time. 0 means no limit."
+	case 5:
+		return "max_signals_per_hour: the most automatic SIGTERM signals sent in one hour. 0 means no limit."
+	}
+	return ""
+}
+
+func idleThresholdPreview(text string) string {
+	if text == "" {
+		return "= enter minutes"
+	}
+	minutes, err := strconv.Atoi(text)
+	if err != nil || minutes < config.MinIdleThresholdMinutes || minutes > config.MaxIdleThresholdMinutes {
+		return "= outside the range"
+	}
+	return "= " + config.FormatIdleThreshold(minutes)
+}
+
+// alignedSettingsNote indents a note under the setting values when it fits
+// the content width, and otherwise under the section, so that a narrow
+// terminal does not wrap it into the left margin.
+func alignedSettingsNote(note string, valueColumn, contentWidth int) string {
+	indent := valueColumn
+	if indent+ansi.StringWidth(note) > contentWidth {
+		indent = 2
+	}
+	return strings.Repeat(" ", indent) + note
 }

@@ -157,7 +157,7 @@ func (r *ClaudeDesktopSSHRule) Evaluate(snapshot model.ProcessSnapshot) []model.
 	parents := map[int]struct{}{}
 	residualSuspectCount := 0
 	desktopManagedCount, terminalDirectCount, unknownLaunchCount := 0, 0, 0
-	idleThreshold := time.Duration(r.Config.IdleThresholdHours) * time.Hour
+	idleThreshold := time.Duration(r.Config.IdleThresholdMinutes) * time.Minute
 	assessments := make([]model.ProcessAssessment, 0, len(candidates))
 	for _, process := range candidates {
 		versions[r.Version(process)]++
@@ -225,7 +225,7 @@ func (r *ClaudeDesktopSSHRule) Evaluate(snapshot model.ProcessSnapshot) []model.
 		parentParts[index] = fmt.Sprint(parent)
 	}
 	reasons := []string{
-		fmt.Sprintf("Idle judgment threshold (%s)", formatHours(r.Config.IdleThresholdHours)),
+		fmt.Sprintf("idle_threshold_minutes: %d (%s)", r.Config.IdleThresholdMinutes, config.FormatIdleThreshold(r.Config.IdleThresholdMinutes)),
 		"ccd-cli Version distribution: " + strings.Join(versionParts, ", "),
 		"Parent PIDs: " + strings.Join(parentParts, ", "),
 		fmt.Sprintf("Launch mode: Claude Desktop %d/%d, direct terminal %d/%d, unknown %d/%d",
@@ -243,7 +243,7 @@ func (r *ClaudeDesktopSSHRule) Evaluate(snapshot model.ProcessSnapshot) []model.
 		},
 		Metadata: map[string]any{
 			"versions": versions, "parent_pids": parentIDs,
-			"idle_threshold_hours": r.Config.IdleThresholdHours,
+			"idle_threshold_minutes": r.Config.IdleThresholdMinutes,
 		},
 	}}
 }
@@ -298,7 +298,7 @@ func (r *ClaudeDesktopSSHRule) processEligibility(process model.ProcessInfo, sna
 		if !ok {
 			return model.AutomationIneligibleUnknown, model.AutomationReasonSessionUnknown
 		}
-		if idle < time.Duration(r.Config.IdleThresholdHours)*time.Hour {
+		if idle < time.Duration(r.Config.IdleThresholdMinutes)*time.Minute {
 			return model.AutomationMonitorOnly, model.AutomationReasonIdleBelowThreshold
 		}
 	case model.SessionStatusBusy:
@@ -355,12 +355,4 @@ func sessionTimestampWithinLifetime(process model.ProcessInfo, snapshot model.Pr
 	}
 	idle := snapshot.CapturedAt.Sub(process.Session.StatusSince)
 	return idle <= lifetime || idle-lifetime <= sessionStatusClockTolerance
-}
-
-func formatHours(hours int) string {
-	unit := "hours"
-	if hours == 1 {
-		unit = "hour"
-	}
-	return fmt.Sprintf("%d %s", hours, unit)
 }

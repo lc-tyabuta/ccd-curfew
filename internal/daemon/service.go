@@ -265,9 +265,11 @@ func (s *Service) Run(ctx context.Context) error {
 	s.Logger.Event("service_started", "pid", os.Getpid(), "automation_enabled", s.Config.Rules.ClaudeDesktopSSH.AutoCleanup.Enabled)
 	s.Logger.Event("configuration_loaded",
 		"monitor_interval_seconds", s.Config.Monitor.IntervalSeconds,
-		"idle_threshold_hours", s.Config.Rules.ClaudeDesktopSSH.IdleThresholdHours,
+		"idle_threshold_minutes", s.Config.Rules.ClaudeDesktopSSH.IdleThresholdMinutes,
 		"require_swap", s.Config.Rules.ClaudeDesktopSSH.AutoCleanup.RequireSwap,
 		"confirmation_seconds", s.Config.Rules.ClaudeDesktopSSH.AutoCleanup.ConfirmationSeconds,
+		"max_batch_size", s.Config.Rules.ClaudeDesktopSSH.AutoCleanup.MaxBatchSize,
+		"max_signals_per_hour", s.Config.Rules.ClaudeDesktopSSH.AutoCleanup.MaxSignalsPerHour,
 	)
 	defer s.Logger.Event("service_stopped")
 
@@ -924,20 +926,24 @@ func (s *Service) prepareSettings(request Request) (preparedSettings, error) {
 		return preparedSettings{}, config.ErrRevisionConflict
 	}
 	nextPersisted := s.PersistedConfig
-	nextPersisted.Rules.ClaudeDesktopSSH.IdleThresholdHours = request.Settings.IdleThresholdHours
+	nextPersisted.Rules.ClaudeDesktopSSH.IdleThresholdMinutes = request.Settings.IdleThresholdMinutes
 	nextPersisted.Rules.ClaudeDesktopSSH.AutoCleanup.Enabled = request.Settings.Enabled
 	nextPersisted.Rules.ClaudeDesktopSSH.AutoCleanup.RequireSwap = request.Settings.RequireSwap
 	nextPersisted.Rules.ClaudeDesktopSSH.AutoCleanup.ConfirmationSeconds = request.Settings.ConfirmationSeconds
+	nextPersisted.Rules.ClaudeDesktopSSH.AutoCleanup.MaxBatchSize = request.Settings.MaxBatchSize
+	nextPersisted.Rules.ClaudeDesktopSSH.AutoCleanup.MaxSignalsPerHour = request.Settings.MaxSignalsPerHour
 	if err := nextPersisted.Validate(); err != nil {
 		return preparedSettings{}, err
 	}
 	nextEffective := s.Config
 	if !s.IdleThresholdOverridden {
-		nextEffective.Rules.ClaudeDesktopSSH.IdleThresholdHours = request.Settings.IdleThresholdHours
+		nextEffective.Rules.ClaudeDesktopSSH.IdleThresholdMinutes = request.Settings.IdleThresholdMinutes
 	}
 	nextEffective.Rules.ClaudeDesktopSSH.AutoCleanup.Enabled = request.Settings.Enabled
 	nextEffective.Rules.ClaudeDesktopSSH.AutoCleanup.RequireSwap = request.Settings.RequireSwap
 	nextEffective.Rules.ClaudeDesktopSSH.AutoCleanup.ConfirmationSeconds = request.Settings.ConfirmationSeconds
+	nextEffective.Rules.ClaudeDesktopSSH.AutoCleanup.MaxBatchSize = request.Settings.MaxBatchSize
+	nextEffective.Rules.ClaudeDesktopSSH.AutoCleanup.MaxSignalsPerHour = request.Settings.MaxSignalsPerHour
 	return preparedSettings{
 		values: *request.Settings, revision: request.Revision, persisted: nextPersisted, effective: nextEffective,
 		effectiveChanged: settingsValues(s.Config) != settingsValues(nextEffective),
@@ -967,10 +973,12 @@ func (s *Service) publishSettings(prepared preparedSettings, revision string, sa
 	status := s.monitorStatus()
 	response.Status = &status
 	s.Logger.Event("configuration_loaded",
-		"idle_threshold_hours", prepared.effective.Rules.ClaudeDesktopSSH.IdleThresholdHours,
+		"idle_threshold_minutes", prepared.effective.Rules.ClaudeDesktopSSH.IdleThresholdMinutes,
 		"automatic_cleanup_enabled", prepared.values.Enabled,
 		"require_swap", prepared.values.RequireSwap,
 		"confirmation_seconds", prepared.values.ConfirmationSeconds,
+		"max_batch_size", prepared.values.MaxBatchSize,
+		"max_signals_per_hour", prepared.values.MaxSignalsPerHour,
 	)
 	return response
 }
@@ -1000,10 +1008,12 @@ func (s *Service) baseStatus() Status {
 func settingsValues(value config.Config) SettingsValues {
 	auto := value.Rules.ClaudeDesktopSSH.AutoCleanup
 	return SettingsValues{
-		IdleThresholdHours:  value.Rules.ClaudeDesktopSSH.IdleThresholdHours,
-		Enabled:             auto.Enabled,
-		RequireSwap:         auto.RequireSwap,
-		ConfirmationSeconds: auto.ConfirmationSeconds,
+		IdleThresholdMinutes: value.Rules.ClaudeDesktopSSH.IdleThresholdMinutes,
+		Enabled:              auto.Enabled,
+		RequireSwap:          auto.RequireSwap,
+		ConfirmationSeconds:  auto.ConfirmationSeconds,
+		MaxBatchSize:         auto.MaxBatchSize,
+		MaxSignalsPerHour:    auto.MaxSignalsPerHour,
 	}
 }
 

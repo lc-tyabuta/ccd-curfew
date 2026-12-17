@@ -31,7 +31,7 @@
 <text x="90" y="119">ccd-curfew scan</text>
 <text x="90" y="191">systemctl --user enable --now ccd-curfew.service</text>
 <text x="90" y="263">ccd-curfew monitor</text>
-<text x="90" y="335">[s]  Automatic SIGTERM: enabled</text>
+<text x="90" y="335">[s]  enabled: true</text>
 </g>
 <g stroke="#a6abbd" stroke-width="1.6" marker-end="url(#arrow)">
 <path d="M345 64V90"/>

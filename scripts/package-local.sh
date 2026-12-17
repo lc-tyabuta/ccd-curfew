@@ -44,7 +44,7 @@ CGO_ENABLED=0 GOOS=linux GOARCH="$architecture" go build \
 	./cmd/ccd-curfew
 
 sh scripts/package-deb.sh "$version" "$architecture" "$binary" "$output_directory"
-package="$output_directory/ccd-curfew-linux-$architecture.deb"
+package="$output_directory/ccd-curfew_${package_version}_${architecture}.deb"
 
 actual_version=$(dpkg-deb -f "$package" Version)
 if [ "$actual_version" != "$package_version" ]; then

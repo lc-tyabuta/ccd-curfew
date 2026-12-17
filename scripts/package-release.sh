@@ -28,13 +28,15 @@ case "$version" in
 esac
 
 sh scripts/release-version-check.sh "$version"
+# Asset names carry the version without its v.
+package_version=${version#v}
 
 mkdir -p "$output_directory"
 temporary_directory=$(mktemp -d "${TMPDIR:-/tmp}/ccd-curfew-release.XXXXXX")
 trap 'rm -rf "$temporary_directory"' EXIT HUP INT TERM
 
 for arch in amd64 arm64; do
-	package_name="ccd-curfew-linux-$arch"
+	package_name="ccd-curfew-$package_version-linux-$arch"
 	package_directory="$temporary_directory/$package_name"
 	mkdir -p "$package_directory"
 
@@ -57,6 +59,7 @@ done
 (
 	cd "$output_directory"
 	sha256sum \
-		ccd-curfew-linux-amd64.tar.gz ccd-curfew-linux-arm64.tar.gz \
-		ccd-curfew-linux-amd64.deb ccd-curfew-linux-arm64.deb >checksums.txt
+		"ccd-curfew-$package_version-linux-amd64.tar.gz" "ccd-curfew-$package_version-linux-arm64.tar.gz" \
+		"ccd-curfew_${package_version}_amd64.deb" "ccd-curfew_${package_version}_arm64.deb" \
+		>"ccd-curfew-$package_version-checksums.txt"
 )
